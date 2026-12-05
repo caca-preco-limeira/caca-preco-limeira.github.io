@@ -173,6 +173,8 @@ mapa.once('style.load', async () => {
   requestAnimationFrame(animaRadar);
   iniciaGps();
   carregaVetorial().then(() => setModo(localStorage.getItem('modoMapa') || 'sat'));
+  // créditos recolhidos no ⓘ do mapa, para não cobrir os botões
+  mapa.on('idle', () => document.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'));
 });
 
 // ---------- modo 3D (estilo navegação): base vetorial OpenFreeMap com prédios extrudados ----------
@@ -530,7 +532,10 @@ function abreFontes() {
     <li><span class="selo real">real</span><b>Comércios</b>: ${LOCAIS.filter(l => l.f === 'rfb').length} CNPJs ativos da Receita Federal (dados abertos, 2026-11, por CNAE), localizados pelo endereço no CNEFE 2022 do IBGE, mais ${LOCAIS.filter(l => l.f === 'overture').length} locais só do Overture Maps (2026-11-18). Total: ${n('mercado')} mercados, ${n('padaria')} padarias, ${n('farmacia')} farmácias, ${n('pet')} pet shops, ${n('acougue')} açougues, ${n('hortifruti')} hortifrútis. Empresário individual sem nome fantasia aparece sem o nome da pessoa (LGPD).</li>
     <li><span class="selo real">real</span><b>Combustível</b>: ANP, levantamento semanal de preços, nov/2026. ${LOCAIS.filter(l => l.c === 'posto' && l.bandeira !== undefined).length} postos de Limeira com preço, endereço geocodificado pelo CNEFE 2022 do IBGE. Os demais postos da Receita aparecem sem preço.</li>
     <li><span class="selo real">real</span><b>Limite municipal</b>: IBGE, malha municipal (código 3526902).</li>
-    <li><span class="selo real">real</span><b>Mapa base</b>: imagem de satélite Esri World Imagery com ruas e nomes da Esri (uso de demonstração; em produção exige conta ArcGIS ou troca por base aberta).</li><li><b>Sua posição</b>: GPS do aparelho. Fora de Limeira, o app simula um passeio a partir do Centro.</li>
+    <li><span class="selo real">real</span><b>Mapa base</b>: imagem de satélite Esri World Imagery com ruas e nomes da Esri (uso de demonstração; em produção exige conta ArcGIS ou troca por base aberta).</li>
+    <li><span class="selo real">real</span><b>Prédios 3D</b>: 133 mil construções do Google Open Buildings (com Microsoft e OpenStreetMap, via Overture Maps), altura do Google Open Buildings 2.5D (2023). Aparecem no modo 3D.</li>
+    <li><span class="selo real">real</span><b>Rotas</b>: OSRM sobre o OpenStreetMap (servidor público de demonstração).</li>
+    <li><b>Sua posição</b>: GPS do aparelho. Fora de Limeira, o app simula um passeio a partir do Centro.</li>
     <li><span class="selo sim">simulado</span><b>Preços de mercado, farmácia e pet</b>: gerados para a demonstração. No produto real, vêm dos cupons escaneados pelos usuários (QR code da NFC-e) e dos arquivos de nota cedidos pelos lojistas parceiros.</li>
     </ul>`);
 }
