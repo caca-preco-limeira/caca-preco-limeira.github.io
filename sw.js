@@ -1,5 +1,5 @@
 // Service worker do protótipo: app shell em cache, tiles e CDN com cache em tempo de execução.
-const SHELL = 'caca-preco-v1';
+const SHELL = 'caca-preco-v2';
 const RUNTIME = 'caca-preco-rt-v1';
 const ARQUIVOS = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'data/lojas.json', 'data/postos.json', 'data/limite.geojson'];

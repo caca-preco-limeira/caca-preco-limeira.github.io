@@ -184,10 +184,19 @@ async function carregaVetorial() {
   mapa.setSprite(st.sprite);
   mapa.addSource('openmaptiles', st.sources.openmaptiles);  // o relevo mundial (ne2_shaded) não serve na escala da cidade
   for (const l of st.layers) {
-    if (/poi|housenumber/.test(l.id) || l.source === 'ne2_shaded') continue;   // os comércios são os nossos orbes
+    if (/poi|housenumber/.test(l.id) || l.source === 'ne2_shaded' || /^building/.test(l.id)) continue;  // orbes no lugar de POI; prédios vêm do Google
     mapa.addLayer({ ...l, id: 'v-' + l.id, layout: { ...(l.layout || {}), visibility: 'none' } }, 'limite');
     VETOR.push({ id: 'v-' + l.id, type: l.type, orig: l.id });
   }
+  // prédios de Limeira: Google Open Buildings (+ Microsoft e OSM) com altura do Google 2.5D, tiles estáticos do próprio site
+  mapa.addSource('predios', { type: 'vector', tiles: [location.href.replace(/[^/]*$/, '') + 'tiles/predios/{z}/{x}/{y}.pbf'],
+    minzoom: 13, maxzoom: 15, attribution: 'Prédios: Google Open Buildings' });
+  mapa.addLayer({ id: 'v-predios', source: 'predios', 'source-layer': 'predios', type: 'fill-extrusion', minzoom: 13,
+    layout: { visibility: 'none' }, paint: {
+      'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.92,
+      'fill-extrusion-color': ['interpolate', ['linear'], ['get', 'h'], 3, '#dfe3e8', 12, '#c9d1db', 30, '#aebbd0', 60, '#93a6c4'],
+    } }, 'limite');
+  VETOR.push({ id: 'v-predios', type: 'custom', orig: 'predios' });
   // tema de navegação: cinza claro, ruas brancas, prédios em volume
   const cor = (id, prop, v) => { try { mapa.setPaintProperty(id, prop, v); } catch (_) { /* camada sem a prop */ } };
   for (const { id, type, orig } of VETOR) {
