@@ -174,7 +174,9 @@ mapa.once('style.load', async () => {
   iniciaGps();
   carregaVetorial().then(() => setModo(localStorage.getItem('modoMapa') || 'sat'));
   // créditos recolhidos no ⓘ do mapa, para não cobrir os botões
-  mapa.on('idle', () => document.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'));
+  // (o radar anima sem parar, então o mapa nunca fica 'idle': recolhe por tempo, depois que todas as fontes entraram)
+  const recolhe = () => document.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show');
+  for (const ms of [2500, 6000]) setTimeout(recolhe, ms);
 });
 
 // ---------- modo 3D (estilo navegação): base vetorial OpenFreeMap com prédios extrudados ----------
