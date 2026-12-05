@@ -788,7 +788,7 @@ function abreCupom() {
       <div class="sep"></div><div class="linha"><b>TOTAL</b><b>${brl(total)}</b></div>
       <div class="linha riscado"><span>CONSUMIDOR CPF 123.456.789-00</span></div></div>
       <div class="selos"><span class="selo lgpd">${ico('shield-check')}CPF descartado</span><span class="selo sim">cupom de exemplo</span></div>
-      <p class="exp">Vão para o mapa: produto, código de barras, preço, data e CNPJ da loja. Hortifrúti e açougue, sem código de barras, entram como produto genérico.</p>
+      <p class="exp">Vão para o mapa: produto, preço, data, CNPJ da loja e o código de barras, quando aparece. Hortifrúti e açougue entram como produto genérico.</p>
       <button class="btn laranja" id="envia">${ico('check')}Enviar ${itens.length} preços (+50 XP)</button>`;
     $('modalTitulo').focus({ preventScroll: true });
     $('envia').onclick = () => {
