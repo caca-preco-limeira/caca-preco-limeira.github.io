@@ -10,6 +10,7 @@ const VEL = 45;                                 // m/s ao andar no modo simulado
 
 const CATS = {
   mercado:    { ico: '🛒', cor: '#2f9e5b', nome: 'Mercado' },
+  padaria:    { ico: '🥖', cor: '#c2410c', nome: 'Padaria' },
   acougue:    { ico: '🥩', cor: '#d9534f', nome: 'Açougue' },
   hortifruti: { ico: '🍊', cor: '#ff961e', nome: 'Hortifrúti' },
   farmacia:   { ico: '💊', cor: '#3b82f6', nome: 'Farmácia' },
@@ -24,8 +25,10 @@ const PRODUTOS = [
   { id: 'GASOLINA ADITIVADA', nome: 'Gasolina aditivada', un: 'L', cats: ['posto'], real: true },
   { id: 'arroz', nome: 'Arroz tipo 1 5 kg', base: 26.9, cats: ['mercado'] },
   { id: 'feijao', nome: 'Feijão carioca 1 kg', base: 7.99, cats: ['mercado'] },
-  { id: 'cafe', nome: 'Café torrado 500 g', base: 24.9, cats: ['mercado'] },
-  { id: 'leite', nome: 'Leite UHT integral 1 L', base: 5.49, cats: ['mercado'] },
+  { id: 'cafe', nome: 'Café torrado 500 g', base: 24.9, cats: ['mercado', 'padaria'] },
+  { id: 'leite', nome: 'Leite UHT integral 1 L', base: 5.49, cats: ['mercado', 'padaria'] },
+  { id: 'pao', nome: 'Pão francês (kg)', base: 16.9, cats: ['padaria', 'mercado'], generico: true },
+  { id: 'manteiga', nome: 'Manteiga 200 g', base: 12.9, cats: ['mercado', 'padaria'] },
   { id: 'oleo', nome: 'Óleo de soja 900 ml', base: 7.49, cats: ['mercado'] },
   { id: 'acucar', nome: 'Açúcar refinado 1 kg', base: 4.99, cats: ['mercado'] },
   { id: 'ovos', nome: 'Ovos brancos (dúzia)', base: 11.9, cats: ['mercado', 'hortifruti'] },
@@ -144,6 +147,9 @@ mapa.once('style.load', async () => {
   const limite = await dados;
   mapa.addSource('limite', { type: 'geojson', data: limite });
   mapa.addLayer({ id: 'limite', type: 'line', source: 'limite', paint: { 'line-color': '#ffd27a', 'line-width': 3, 'line-dasharray': [2, 1.5] } });
+  mapa.addSource('rota', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  mapa.addLayer({ id: 'rota-borda', type: 'line', source: 'rota', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#1a4fa3', 'line-width': 16 } });
+  mapa.addLayer({ id: 'rota', type: 'line', source: 'rota', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#3d8bff', 'line-width': 10 } });
   mapa.addSource('radar', { type: 'geojson', data: circulo(estado.pos, RADAR) });
   mapa.addSource('pulso', { type: 'geojson', data: circulo(estado.pos, 10) });
   mapa.addLayer({ id: 'radar', type: 'fill', source: 'radar', paint: { 'fill-color': '#ff961e', 'fill-opacity': 0.22 } });
@@ -166,7 +172,49 @@ mapa.once('style.load', async () => {
   atualizaProximos();
   requestAnimationFrame(animaRadar);
   iniciaGps();
+  carregaVetorial().then(() => setModo(localStorage.getItem('modoMapa') || 'sat'));
 });
+
+// ---------- modo 3D (estilo navegação): base vetorial OpenFreeMap com prédios extrudados ----------
+const RASTER = ['sat', 'ruas', 'nomes'];
+let VETOR = [];
+async function carregaVetorial() {
+  const st = await fetch('https://tiles.openfreemap.org/styles/liberty').then(r => r.json());
+  mapa.setGlyphs(st.glyphs);
+  mapa.setSprite(st.sprite);
+  mapa.addSource('openmaptiles', st.sources.openmaptiles);  // o relevo mundial (ne2_shaded) não serve na escala da cidade
+  for (const l of st.layers) {
+    if (/poi|housenumber/.test(l.id) || l.source === 'ne2_shaded') continue;   // os comércios são os nossos orbes
+    mapa.addLayer({ ...l, id: 'v-' + l.id, layout: { ...(l.layout || {}), visibility: 'none' } }, 'limite');
+    VETOR.push({ id: 'v-' + l.id, type: l.type, orig: l.id });
+  }
+  // tema de navegação: cinza claro, ruas brancas, prédios em volume
+  const cor = (id, prop, v) => { try { mapa.setPaintProperty(id, prop, v); } catch (_) { /* camada sem a prop */ } };
+  for (const { id, type, orig } of VETOR) {
+    if (type === 'background') cor(id, 'background-color', '#eceff1');
+    else if (type === 'fill' && /water/.test(orig)) cor(id, 'fill-color', '#a8d8f0');
+    else if (type === 'fill' && /park|wood|grass|landcover/.test(orig)) cor(id, 'fill-color', '#cfe8c4');
+    else if (type === 'fill' && /landuse|residential/.test(orig)) cor(id, 'fill-color', '#e6e9ec');
+    else if (type === 'fill' && orig === 'building') cor(id, 'fill-color', '#d5d9df');
+    else if (type === 'fill-extrusion') { cor(id, 'fill-extrusion-color', '#d3d8e0'); cor(id, 'fill-extrusion-opacity', 0.92); }
+    else if (type === 'line' && /casing|outline/.test(orig) && /road|highway|bridge|tunnel/.test(orig)) cor(id, 'line-color', '#c4cad3');
+    else if (type === 'line' && /road|highway|bridge|tunnel/.test(orig)) cor(id, 'line-color', '#ffffff');
+  }
+}
+
+let modo = 'sat';
+function setModo(m) {
+  modo = VETOR.length ? m : 'sat';
+  localStorage.setItem('modoMapa', modo);
+  for (const id of RASTER) mapa.setLayoutProperty(id, 'visibility', modo === 'sat' ? 'visible' : 'none');
+  for (const { id } of VETOR) mapa.setLayoutProperty(id, 'visibility', modo === '3d' ? 'visible' : 'none');
+  mapa.setPaintProperty('radar', 'fill-opacity', modo === '3d' ? 0.07 : 0.22);  // no 3D o radar não pode tingir o mapa
+  $('btnModo').textContent = modo === 'sat' ? '🏙️' : '🛰️';
+  $('btnModo').title = modo === 'sat' ? 'Mapa 3D (navegação)' : 'Satélite';
+  const pad = { top: modo === '3d' ? Math.round(innerHeight * 0.35) : 0, bottom: 0, left: 0, right: 0 };
+  if (modo === '3d') mapa.easeTo({ pitch: 70, zoom: 18, bearing: estado.rumo ?? mapa.getBearing(), padding: pad, duration: 900 });
+  else mapa.easeTo({ pitch: 62, zoom: 17, padding: pad, duration: 900 });
+}
 
 // ---------- jogador ----------
 let jogador;
@@ -180,10 +228,89 @@ function criaJogador() {
 function moveJogador(p, rumoGraus) {
   estado.pos = p;
   jogador.setLngLat(p);
-  if (rumoGraus !== undefined) jogador.setRotation(rumoGraus);
+  if (rumoGraus !== undefined) { jogador.setRotation(rumoGraus); estado.rumo = rumoGraus; }
   mapa.getSource('radar')?.setData(circulo(p, RADAR));
-  mapa.jumpTo({ center: p });
+  // no 3D a câmera gira com o rumo (frente para cima), como navegação de carro; suave nas curvas
+  if (modo === '3d' && rumoGraus !== undefined && (!estado.caca || nav)) {
+    const b = mapa.getBearing(), d = ((rumoGraus - b + 540) % 360) - 180;
+    mapa.jumpTo({ center: p, bearing: b + d * (estado.andando ? 0.12 : 1) });
+  } else mapa.jumpTo({ center: p });
   atualizaProximosLento();
+  if (nav) atualizaNav();
+}
+
+// ---------- navegação: rota real pelas ruas (OSRM, perfil carro), linha azul e faixa de instrução ----------
+const MANOBRA = { left: '↰', 'sharp left': '↰', 'slight left': '↖', right: '↱', 'sharp right': '↱', 'slight right': '↗', straight: '↑', uturn: '↶' };
+const VERBO = { left: 'Vire à esquerda', 'sharp left': 'Vire à esquerda', 'slight left': 'Mantenha à esquerda', right: 'Vire à direita',
+  'sharp right': 'Vire à direita', 'slight right': 'Mantenha à direita', straight: 'Siga em frente', uturn: 'Faça o retorno' };
+let nav = null;
+
+async function calculaRota(de, para) {
+  try {
+    const u = `https://router.project-osrm.org/route/v1/driving/${de[0]},${de[1]};${para[0]},${para[1]}?overview=full&geometries=geojson&steps=true`;
+    const r = await fetch(u).then(x => x.json());
+    if (r.code !== 'Ok') throw new Error(r.code);
+    const rt = r.routes[0];
+    let acc = 0;
+    const passos = rt.legs[0].steps.map(st => { const o = { ini: acc, nome: st.name || 'via sem nome', tipo: st.maneuver.type, mod: st.maneuver.modifier }; acc += st.distance; return o; });
+    return { coords: [de, ...rt.geometry.coordinates, para], passos, real: true };
+  } catch (_) {  // ponytail: sem roteador, linha reta; servidor público de demonstração do OSRM tem limite de uso
+    return { coords: [de, para], passos: [{ ini: 0, nome: 'em linha reta', tipo: 'depart' }], real: false };
+  }
+}
+
+async function navegaAte(loc) {
+  fechaFolha();
+  if (estado.andando) estado.andando.cancelado = true;
+  const destino = desloca(loc.p, 15, rumo(loc.p, estado.pos));
+  const r = await calculaRota(estado.pos, destino);
+  const cum = [0];
+  for (let i = 1; i < r.coords.length; i++) cum.push(cum[i - 1] + dist(r.coords[i - 1], r.coords[i]));
+  nav = { ...r, cum, total: cum.at(-1), loc, i: 0 };
+  mapa.getSource('rota').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.coords } });
+  $('navbar').classList.add('on'); $('busca').classList.remove('on');
+  if (modo === '3d') mapa.easeTo({ zoom: 18, pitch: 70, bearing: rumo(r.coords[0], r.coords[1]), duration: 700 });
+  atualizaNav();
+  if (!estado.gpsReal) percorre(nav);
+}
+
+function percorre(rt) {  // modo simulado: anda pela rota a VEL (acelerado), virando nas esquinas
+  const t0 = performance.now();
+  estado.andando = { cancelado: false };
+  const passo = agora => {
+    if (estado.andando?.cancelado || nav !== rt) return;
+    const d = Math.min(rt.total, Math.max(0, (agora - t0) / 1000 * VEL * 0.6));  // o rAF pode vir com horário anterior a t0
+    let i = rt.cum.findIndex(c => c > d); if (i < 1) i = rt.cum.length - 1;
+    const a = rt.coords[i - 1], b = rt.coords[i], f = (d - rt.cum[i - 1]) / ((rt.cum[i] - rt.cum[i - 1]) || 1);
+    moveJogador([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], rumo(a, b));
+    if (d < rt.total) requestAnimationFrame(passo); else estado.andando = null;
+  };
+  requestAnimationFrame(passo);
+}
+
+function atualizaNav() {
+  // progresso: ponto da rota mais próximo, procurando adiante do último
+  let best = nav.i, bd = Infinity;
+  for (let k = nav.i; k < Math.min(nav.coords.length, nav.i + 40); k++) { const dd = dist(estado.pos, nav.coords[k]); if (dd < bd) { bd = dd; best = k; } }
+  nav.i = best;
+  const feito = nav.cum[best], falta = nav.total - feito;
+  if (falta < 20) {
+    const loc = nav.loc; encerraNav();
+    toast('Você chegou', loc.n); atualizaProximos(); setTimeout(() => abreLocal(loc), 700); return;
+  }
+  const prox = nav.passos.find(p => p.ini > feito + 5);
+  const ic = prox ? (prox.tipo === 'arrive' ? '🏁' : MANOBRA[prox.mod] || '↑') : '🏁';
+  const acao = prox ? (prox.tipo === 'arrive' ? 'Chegada' : prox.tipo === 'roundabout' || prox.tipo === 'rotary' ? 'Na rotatória' : VERBO[prox.mod] || 'Siga') : 'Chegada';
+  $('navIco').textContent = ic;
+  $('navTxt').innerHTML = `<b>${prox ? metros(prox.ini - feito) : metros(falta)}</b> · ${esc(acao)}${prox && prox.tipo !== 'arrive' ? `: ${esc(prox.nome)}` : ''}`;
+  $('navSub').textContent = `${nav.loc.n} · faltam ${metros(falta)}${nav.real ? '' : ' (sem rota pelas ruas)'}`;
+}
+
+function encerraNav() {
+  nav = null;
+  if (estado.andando) estado.andando.cancelado = true;
+  mapa.getSource('rota')?.setData({ type: 'FeatureCollection', features: [] });
+  $('navbar').classList.remove('on');
 }
 
 function andaAte(alvo, aoChegar) {
@@ -193,7 +320,7 @@ function andaAte(alvo, aoChegar) {
   estado.andando = { cancelado: false };
   const passo = agora => {
     if (estado.andando?.cancelado) return;
-    const f = Math.min(1, (agora - t0) / dur);
+    const f = Math.min(1, Math.max(0, (agora - t0) / dur));
     moveJogador([ini[0] + (alvo[0] - ini[0]) * f, ini[1] + (alvo[1] - ini[1]) * f], r);
     if (f < 1) requestAnimationFrame(passo); else { estado.andando = null; atualizaProximos(); aoChegar?.(); }
   };
@@ -201,6 +328,7 @@ function andaAte(alvo, aoChegar) {
 }
 
 mapa.on('click', e => {
+  if (nav) encerraNav();
   if (estado.andando) estado.andando.cancelado = true;
   $('dica').style.display = 'none';
   andaAte([e.lngLat.lng, e.lngLat.lat]);
@@ -300,13 +428,13 @@ function abreRanking(c) {
     <ol class="ranking">${c.lista.slice(0, 8).map((o, i) => `<li><a href="#" data-i="${i}"><b>${brl(o.v)}</b> · ${esc(o.loc.n)}</a> <small>${metros(o.d)}</small></li>`).join('')}</ol>
     <button class="btn laranja" id="irMelhor">Ir até o mais barato</button>`);
   $('folhaConteudo').querySelectorAll('a[data-i]').forEach(a => a.onclick = e => { e.preventDefault(); abreLocal(c.lista[+a.dataset.i].loc); });
-  $('irMelhor').onclick = () => { fechaFolha(); andaAte(c.melhor.loc.p, () => abreLocal(c.melhor.loc)); };
+  $('irMelhor').onclick = () => navegaAte(c.melhor.loc);
 }
 
 // ---------- ficha do comércio ----------
 function abreLocal(l) {
   const d = dist(estado.pos, l.p), ps = precos(l).slice().sort((a, b) => PROD[a.id].nome.localeCompare(PROD[b.id].nome));
-  const real = l.c === 'posto', perto = d <= RADAR, ja = estado.capturados.has(l.id);
+  const real = l.c === 'posto' && l.bandeira !== undefined, perto = d <= RADAR, ja = estado.capturados.has(l.id);
   const linhas = ps.map(x => {
     const m = MEDIA[x.id], barato = m && x.v < m * 0.97;
     const quando = x.real ? `ANP, coleta ${x.quando.split('-').reverse().join('/')}` : x.agora ? 'confirmado agora por cupom' : `há ${x.dias || 0} dia(s)`;
@@ -314,16 +442,16 @@ function abreLocal(l) {
   }).join('');
   abreFolha(`<h2>${CATS[l.c].ico} ${esc(l.n)}</h2>
     <div class="sub">${esc(CATS[l.c].nome)} · ${metros(d)} de você${l.a ? ` · ${esc(l.a)}` : ''}${l.bandeira ? ` · bandeira ${esc(l.bandeira)}` : ''}</div>
-    ${real ? '<span class="selo real">preço real ANP</span>' : '<span class="selo sim">preços simulados</span>'}
-    <span class="selo real">local real (${real ? 'ANP + CNEFE' : 'Overture Maps'})</span>
+    ${real ? '<span class="selo real">preço real ANP</span>' : l.c === 'posto' ? '<span class="selo sim">fora da amostra ANP</span>' : '<span class="selo sim">preços simulados</span>'}
+    <span class="selo real">${l.cnpj && !real ? `CNPJ ativo na Receita: ${l.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')}` : `local real (${real ? 'ANP + CNEFE' : 'Overture Maps'})`}</span>
+    ${['cnefe_rua', 'cnefe_cep'].includes(l.geo) ? '<span class="selo sim">posição aproximada</span>' : ''}
     <table class="precos">${linhas || '<tr><td>Ainda sem preços. Seja o primeiro a enviar um cupom daqui.</td></tr>'}</table>
     ${ja ? '<button class="btn" disabled>✓ Você já confirmou preços aqui</button>'
       : perto ? '<button class="btn laranja" id="captura">Confirmar preços aqui (+20 XP)</button>'
-        : `<button class="btn" id="vai">${estado.gpsReal ? 'Rota a pé até aqui' : 'Andar até aqui'} (faltam ${metros(d - RADAR)} para confirmar)</button>`}`);
+        : `<button class="btn" id="vai">Rota até aqui (faltam ${metros(d - RADAR)} para confirmar)</button>`}`);
   $('captura')?.addEventListener('click', () => { estado.capturados.add(l.id); ganhaXp(20, 'Preços confirmados!'); fechaFolha(); atualizaProximos(); });
   $('vai')?.addEventListener('click', () => {
-    if (estado.gpsReal) return window.open(`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${l.y},${l.x}`, '_blank');
-    fechaFolha(); andaAte(desloca(l.p, 20, rumo(l.p, estado.pos)), () => abreLocal(l));
+    navegaAte(l);
   });
 }
 
@@ -388,8 +516,8 @@ function abreFontes() {
   const n = c => LOCAIS.filter(l => l.c === c).length;
   abreFolha(`<h2>De onde vêm os dados</h2><div class="sub">Tudo aberto e gratuito. Nada de API paga nem raspagem.</div>
     <ul class="fontes">
-    <li><span class="selo real">real</span><b>Comércios</b>: Overture Maps, release 2026-11-18 (licença CDLA Permissive 2.0 / ODbL). ${n('mercado')} mercados, ${n('farmacia')} farmácias, ${n('pet')} pet shops, ${n('acougue')} açougues, ${n('hortifruti')} hortifrútis dentro do limite do município.</li>
-    <li><span class="selo real">real</span><b>Combustível</b>: ANP, levantamento semanal de preços, nov/2026. ${n('posto')} postos de Limeira, endereço geocodificado pelo CNEFE 2022 do IBGE.</li>
+    <li><span class="selo real">real</span><b>Comércios</b>: ${LOCAIS.filter(l => l.f === 'rfb').length} CNPJs ativos da Receita Federal (dados abertos, 2026-11, por CNAE), localizados pelo endereço no CNEFE 2022 do IBGE, mais ${LOCAIS.filter(l => l.f === 'overture').length} locais só do Overture Maps (2026-11-18). Total: ${n('mercado')} mercados, ${n('padaria')} padarias, ${n('farmacia')} farmácias, ${n('pet')} pet shops, ${n('acougue')} açougues, ${n('hortifruti')} hortifrútis. Empresário individual sem nome fantasia aparece sem o nome da pessoa (LGPD).</li>
+    <li><span class="selo real">real</span><b>Combustível</b>: ANP, levantamento semanal de preços, nov/2026. ${LOCAIS.filter(l => l.c === 'posto' && l.bandeira !== undefined).length} postos de Limeira com preço, endereço geocodificado pelo CNEFE 2022 do IBGE. Os demais postos da Receita aparecem sem preço.</li>
     <li><span class="selo real">real</span><b>Limite municipal</b>: IBGE, malha municipal (código 3526902).</li>
     <li><span class="selo real">real</span><b>Mapa base</b>: imagem de satélite Esri World Imagery com ruas e nomes da Esri (uso de demonstração; em produção exige conta ArcGIS ou troca por base aberta).</li><li><b>Sua posição</b>: GPS do aparelho. Fora de Limeira, o app simula um passeio a partir do Centro.</li>
     <li><span class="selo sim">simulado</span><b>Preços de mercado, farmácia e pet</b>: gerados para a demonstração. No produto real, vêm dos cupons escaneados pelos usuários (QR code da NFC-e) e dos arquivos de nota cedidos pelos lojistas parceiros.</li>
@@ -400,7 +528,8 @@ function abreFontes() {
 $('btnCacar').onclick = () => { $('busca').classList.toggle('on'); if (!$('busca').classList.contains('on') && estado.caca) $('chips').querySelector('.ativo')?.click(); };
 $('btnCupom').onclick = abreCupom;
 $('btnFontes').onclick = abreFontes;
-$('btnCentro').onclick = () => mapa.easeTo({ center: estado.pos, zoom: 17, pitch: 62, duration: 600 });
+$('btnCentro').onclick = () => mapa.easeTo(modo === '3d' ? { center: estado.pos, zoom: 18, pitch: 70, bearing: estado.rumo ?? 0, duration: 600 } : { center: estado.pos, zoom: 17, pitch: 62, duration: 600 });
+$('btnModo').onclick = () => setModo(modo === 'sat' ? '3d' : 'sat');
 
 // GPS: liga ao abrir. Dentro de Limeira o jogador segue o GPS; fora, fica no modo simulado no Centro.
 let avisouFora = false;
@@ -422,3 +551,4 @@ function iniciaGps() {
 mapa.on('rotate', () => estado.caca && atualizaProximosLento());
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+$('navFecha').onclick = encerraNav;

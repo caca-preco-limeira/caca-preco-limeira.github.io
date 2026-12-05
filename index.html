@@ -80,6 +80,12 @@ table.precos small{color:#888;font-size:11px}
 .cupom .riscado{text-decoration:line-through;color:#c00}
 .ganho{font-size:26px;font-weight:900;color:var(--lima);text-align:center;margin:10px 0;animation:pulsa2 .6s 3 alternate}
 @keyframes pulsa2{to{transform:scale(1.15)}}
+.navbar{position:absolute;top:calc(84px + env(safe-area-inset-top,0));left:10px;right:10px;z-index:5;display:none;align-items:center;gap:12px;background:#0f6b3a;color:#fff;border-radius:16px;padding:12px 14px;box-shadow:var(--sombra)}
+.navbar.on{display:flex}
+.navIco{font-size:38px;line-height:1;width:44px;text-align:center}
+.navCorpo{flex:1;font-size:17px;line-height:1.25}
+.navCorpo small{display:block;font-size:12px;opacity:.85;margin-top:2px}
+#navFecha{background:rgba(255,255,255,.18);color:#fff;border-radius:50%;width:34px;height:34px;font-size:16px}
 .toast{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) scale(.8);z-index:9;background:var(--verde);color:#fff;font-weight:900;font-size:20px;padding:14px 20px;border-radius:16px;box-shadow:var(--sombra);opacity:0;transition:all .3s;pointer-events:none;text-align:center}
 .toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
 .fontes li{margin-bottom:8px;font-size:13px}
@@ -98,9 +104,11 @@ table.precos small{color:#888;font-size:11px}
   </div>
   <div class="esp"></div>
   <span class="gps" id="gps">📍 buscando GPS…</span>
+  <button class="redondo" id="btnModo" title="Mapa 3D (navegação)" aria-label="Alternar satélite e mapa 3D">🏙️</button>
   <button class="redondo" id="btnFontes" title="Fontes de dados" aria-label="Fontes de dados">ⓘ</button>
 </div>
 
+<div class="navbar" id="navbar"><div class="navIco" id="navIco">↑</div><div class="navCorpo"><div id="navTxt"></div><small id="navSub"></small></div><button id="navFecha" aria-label="Encerrar rota">✕</button></div>
 <div class="busca" id="busca">
   <div class="chips" id="chips"></div>
   <div class="alvo" id="alvo"></div>
