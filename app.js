@@ -148,8 +148,8 @@ mapa.once('style.load', async () => {
   mapa.addSource('limite', { type: 'geojson', data: limite });
   mapa.addLayer({ id: 'limite', type: 'line', source: 'limite', paint: { 'line-color': '#ffd27a', 'line-width': 3, 'line-dasharray': [2, 1.5] } });
   mapa.addSource('rota', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  mapa.addLayer({ id: 'rota-borda', type: 'line', source: 'rota', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#1a4fa3', 'line-width': 16 } });
-  mapa.addLayer({ id: 'rota', type: 'line', source: 'rota', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#3d8bff', 'line-width': 10 } });
+  mapa.addLayer({ id: 'rota-borda', type: 'line', source: 'rota', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#1a4fa3', 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 8, 18, 22] } });
+  mapa.addLayer({ id: 'rota', type: 'line', source: 'rota', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#3d8bff', 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 5, 18, 15] } });
   mapa.addSource('radar', { type: 'geojson', data: circulo(estado.pos, RADAR) });
   mapa.addSource('pulso', { type: 'geojson', data: circulo(estado.pos, 10) });
   mapa.addLayer({ id: 'radar', type: 'fill', source: 'radar', paint: { 'fill-color': '#ff961e', 'fill-opacity': 0.22 } });
@@ -269,7 +269,9 @@ async function navegaAte(loc) {
   nav = { ...r, cum, total: cum.at(-1), loc, i: 0 };
   mapa.getSource('rota').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.coords } });
   $('navbar').classList.add('on'); $('busca').classList.remove('on');
-  if (modo === '3d') mapa.easeTo({ zoom: 18, pitch: 70, bearing: rumo(r.coords[0], r.coords[1]), duration: 700 });
+  const k30 = cum.findIndex(c => c > 30), rb = rumo(r.coords[0], r.coords[k30 > 0 ? k30 : r.coords.length - 1]);  // direção dos primeiros 30 m
+  jogador.setRotation(rb); estado.rumo = rb;
+  if (modo === '3d') mapa.easeTo({ zoom: 18, pitch: 70, bearing: rb, duration: 700 });
   atualizaNav();
   if (!estado.gpsReal) percorre(nav);
 }
