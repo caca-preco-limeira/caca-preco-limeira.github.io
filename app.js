@@ -1,0 +1,424 @@
+'use strict';
+// Caça Preço Limeira: protótipo de PWA. Comércios (Overture Maps) e postos (ANP) reais;
+// preços de mercado, farmácia e pet SIMULADOS de forma determinística por loja.
+
+const CENTRO = [-47.4017, -22.5646];          // Centro de Limeira (praça Toledo Barros, aprox.)
+const RADAR = 150;                              // metros: alcance para confirmar preço
+const VISIVEL = 450;                            // metros: orbes desenhados ao redor do jogador
+const CACA = 3000;                              // metros: raio da caça ao preço
+const VEL = 45;                                 // m/s ao andar no modo simulado (acelerado)
+
+const CATS = {
+  mercado:    { ico: '🛒', cor: '#2f9e5b', nome: 'Mercado' },
+  acougue:    { ico: '🥩', cor: '#d9534f', nome: 'Açougue' },
+  hortifruti: { ico: '🍊', cor: '#ff961e', nome: 'Hortifrúti' },
+  farmacia:   { ico: '💊', cor: '#3b82f6', nome: 'Farmácia' },
+  pet:        { ico: '🐾', cor: '#a16207', nome: 'Pet shop' },
+  posto:      { ico: '⛽', cor: '#7c3aed', nome: 'Posto (preço ANP)' },
+};
+
+// Cesta de demonstração. Preço-base de referência, só para gerar a simulação.
+const PRODUTOS = [
+  { id: 'GASOLINA', nome: 'Gasolina comum', un: 'L', cats: ['posto'], real: true },
+  { id: 'ETANOL', nome: 'Etanol', un: 'L', cats: ['posto'], real: true },
+  { id: 'GASOLINA ADITIVADA', nome: 'Gasolina aditivada', un: 'L', cats: ['posto'], real: true },
+  { id: 'arroz', nome: 'Arroz tipo 1 5 kg', base: 26.9, cats: ['mercado'] },
+  { id: 'feijao', nome: 'Feijão carioca 1 kg', base: 7.99, cats: ['mercado'] },
+  { id: 'cafe', nome: 'Café torrado 500 g', base: 24.9, cats: ['mercado'] },
+  { id: 'leite', nome: 'Leite UHT integral 1 L', base: 5.49, cats: ['mercado'] },
+  { id: 'oleo', nome: 'Óleo de soja 900 ml', base: 7.49, cats: ['mercado'] },
+  { id: 'acucar', nome: 'Açúcar refinado 1 kg', base: 4.99, cats: ['mercado'] },
+  { id: 'ovos', nome: 'Ovos brancos (dúzia)', base: 11.9, cats: ['mercado', 'hortifruti'] },
+  { id: 'macarrao', nome: 'Macarrão espaguete 500 g', base: 4.49, cats: ['mercado'] },
+  { id: 'papel', nome: 'Papel higiênico 12 rolos', base: 21.9, cats: ['mercado'] },
+  { id: 'sabao', nome: 'Sabão em pó 1,6 kg', base: 19.9, cats: ['mercado'] },
+  { id: 'refri', nome: 'Refrigerante cola 2 L', base: 9.49, cats: ['mercado'] },
+  { id: 'laranja', nome: 'Laranja pera (kg)', base: 3.99, cats: ['mercado', 'hortifruti'], generico: true },
+  { id: 'banana', nome: 'Banana prata (kg)', base: 6.99, cats: ['mercado', 'hortifruti'], generico: true },
+  { id: 'tomate', nome: 'Tomate (kg)', base: 7.99, cats: ['mercado', 'hortifruti'], generico: true },
+  { id: 'batata', nome: 'Batata (kg)', base: 5.49, cats: ['mercado', 'hortifruti'], generico: true },
+  { id: 'carne', nome: 'Carne moída (kg)', base: 39.9, cats: ['mercado', 'acougue'], generico: true },
+  { id: 'contra', nome: 'Contrafilé (kg)', base: 54.9, cats: ['acougue', 'mercado'], generico: true },
+  { id: 'frango', nome: 'Frango inteiro (kg)', base: 13.9, cats: ['acougue', 'mercado'], generico: true },
+  { id: 'linguica', nome: 'Linguiça toscana (kg)', base: 24.9, cats: ['acougue'], generico: true },
+  { id: 'dipirona', nome: 'Dipirona 500 mg 10 cp', base: 6.9, cats: ['farmacia'] },
+  { id: 'paracetamol', nome: 'Paracetamol 750 mg 20 cp', base: 12.9, cats: ['farmacia'] },
+  { id: 'protetor', nome: 'Protetor solar FPS 50 200 ml', base: 59.9, cats: ['farmacia'] },
+  { id: 'fralda', nome: 'Fralda G 30 un', base: 59.9, cats: ['farmacia', 'mercado'] },
+  { id: 'creme', nome: 'Creme dental 90 g', base: 4.99, cats: ['farmacia', 'mercado'] },
+  { id: 'racao', nome: 'Ração cão adulto 15 kg', base: 139.9, cats: ['pet'] },
+  { id: 'areia', nome: 'Areia para gato 4 kg', base: 19.9, cats: ['pet'] },
+  { id: 'sache', nome: 'Sachê gato 85 g', base: 3.49, cats: ['pet', 'mercado'] },
+];
+const PROD = Object.fromEntries(PRODUTOS.map(p => [p.id, p]));
+
+// ---------- utilidades ----------
+const $ = id => document.getElementById(id);
+const brl = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const metros = d => d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function hash(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rng(seed) { let a = hash(seed); return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function dist([x1, y1], [x2, y2]) {
+  const R = 6371000, r = Math.PI / 180, dy = (y2 - y1) * r, dx = (x2 - x1) * r;
+  const a = Math.sin(dy / 2) ** 2 + Math.cos(y1 * r) * Math.cos(y2 * r) * Math.sin(dx / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+function rumo([x1, y1], [x2, y2]) {
+  const r = Math.PI / 180, y = Math.sin((x2 - x1) * r) * Math.cos(y2 * r);
+  const x = Math.cos(y1 * r) * Math.sin(y2 * r) - Math.sin(y1 * r) * Math.cos(y2 * r) * Math.cos((x2 - x1) * r);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+function desloca([x, y], m, graus) {
+  const r = Math.PI / 180;
+  return [x + m * Math.sin(graus * r) / (111320 * Math.cos(y * r)), y + m * Math.cos(graus * r) / 110540];
+}
+function circulo(c, m, n = 64) {
+  const pts = Array.from({ length: n + 1 }, (_, i) => desloca(c, m, i * 360 / n));
+  return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] } };
+}
+const arred = v => Math.max(0.49, Math.floor(v) + (v % 1 < 0.5 ? 0.49 : 0.99));
+
+// ---------- estado ----------
+const salvo = JSON.parse(localStorage.getItem('cacapreco') || '{}');
+const estado = {
+  pos: CENTRO, gpsReal: false, xp: salvo.xp || 0, capturados: new Set(salvo.capturados || []),
+  caca: null, ajustes: {}, andando: null,
+};
+const salva = () => localStorage.setItem('cacapreco', JSON.stringify({ xp: estado.xp, capturados: [...estado.capturados] }));
+
+let LOCAIS = [];          // lojas + postos, cada um com .p = [lon, lat]
+const MEDIA = {};         // preço médio da cidade por produto
+
+function precos(loc) {
+  if (loc.c === 'posto') {
+    return Object.entries(loc.precos).filter(([k]) => PROD[k])
+      .map(([k, v]) => ({ id: k, v: v.v, quando: v.data, real: true }));
+  }
+  if (estado.ajustes[loc.id]) return estado.ajustes[loc.id];
+  const r = rng(loc.id + loc.n);
+  const fator = 0.9 + r() * 0.2;  // loja mais cara ou mais barata no geral
+  return PRODUTOS.filter(p => !p.real && p.cats.includes(loc.c) && r() < (p.cats[0] === loc.c ? 0.85 : 0.5))
+    .map(p => ({ id: p.id, v: arred(p.base * fator * (0.88 + r() * 0.24)), dias: Math.floor(r() * 9) }));
+}
+const precoDe = (loc, id) => (precos(loc).find(x => x.id === id) || {}).v;
+
+// ---------- mapa ----------
+const mapa = new maplibregl.Map({
+  container: 'mapa', style: {
+    version: 8,
+    sources: {
+      sat: { type: 'raster', tileSize: 256, maxzoom: 19,
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+        attribution: 'Imagem © Esri, Maxar, Earthstar Geographics' },
+      ruas: { type: 'raster', tileSize: 256, maxzoom: 19,
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'] },
+      nomes: { type: 'raster', tileSize: 256, maxzoom: 19,
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'] },
+    },
+    layers: [
+      { id: 'sat', type: 'raster', source: 'sat' },
+      { id: 'ruas', type: 'raster', source: 'ruas', paint: { 'raster-opacity': 0.75 } },
+      { id: 'nomes', type: 'raster', source: 'nomes' },
+    ],
+  },
+  center: CENTRO, zoom: 17, pitch: 62, bearing: -20, maxPitch: 75, attributionControl: { compact: true },
+});
+
+async function carrega() {
+  const [lojas, postos, limite] = await Promise.all(
+    ['data/lojas.json', 'data/postos.json', 'data/limite.geojson'].map(u => fetch(u).then(r => r.json())));
+  LOCAIS = [...lojas, ...postos.map(p => ({ ...p, c: 'posto', a: `${p.rua}, ${p.num} · ${p.bairro}` }))]
+    .map(l => ({ ...l, p: [l.x, l.y] }));
+  for (const prod of PRODUTOS) {
+    const vs = LOCAIS.map(l => precoDe(l, prod.id)).filter(Boolean);
+    MEDIA[prod.id] = vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null;
+  }
+  return limite;
+}
+
+const dados = carrega();  // baixa em paralelo com o estilo
+mapa.once('style.load', async () => {
+  const limite = await dados;
+  mapa.addSource('limite', { type: 'geojson', data: limite });
+  mapa.addLayer({ id: 'limite', type: 'line', source: 'limite', paint: { 'line-color': '#ffd27a', 'line-width': 3, 'line-dasharray': [2, 1.5] } });
+  mapa.addSource('radar', { type: 'geojson', data: circulo(estado.pos, RADAR) });
+  mapa.addSource('pulso', { type: 'geojson', data: circulo(estado.pos, 10) });
+  mapa.addLayer({ id: 'radar', type: 'fill', source: 'radar', paint: { 'fill-color': '#ff961e', 'fill-opacity': 0.22 } });
+  mapa.addLayer({ id: 'radar-borda', type: 'line', source: 'radar', paint: { 'line-color': '#ffb347', 'line-width': 3, 'line-opacity': 0.95 } });
+  mapa.addLayer({ id: 'pulso', type: 'line', source: 'pulso', paint: { 'line-color': '#ffffff', 'line-width': 3, 'line-opacity': 0.7 } });
+  mapa.addSource('locais', {
+    type: 'geojson', data: {
+      type: 'FeatureCollection', features: LOCAIS.map(l => ({
+        type: 'Feature', geometry: { type: 'Point', coordinates: l.p }, properties: { cor: CATS[l.c].cor },
+      })),
+    },
+  });
+  mapa.addLayer({ id: 'locais', type: 'circle', source: 'locais', paint: {
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 16, 6], 'circle-color': ['get', 'cor'],
+    'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5, 'circle-opacity': 0.9,
+  } });
+  criaJogador();
+  atualizaHud();
+  montaChips();
+  atualizaProximos();
+  requestAnimationFrame(animaRadar);
+  iniciaGps();
+});
+
+// ---------- jogador ----------
+let jogador;
+function criaJogador() {
+  const el = document.createElement('div');  // o MapLibre controla transform/position do elemento externo
+  el.innerHTML = '<div class="jogador"><div class="cone"></div><div class="corpo"></div></div>';
+  el.style.zIndex = 5;
+  jogador = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'viewport' }).setLngLat(estado.pos).addTo(mapa);
+}
+
+function moveJogador(p, rumoGraus) {
+  estado.pos = p;
+  jogador.setLngLat(p);
+  if (rumoGraus !== undefined) jogador.setRotation(rumoGraus);
+  mapa.getSource('radar')?.setData(circulo(p, RADAR));
+  mapa.jumpTo({ center: p });
+  atualizaProximosLento();
+}
+
+function andaAte(alvo, aoChegar) {
+  if (estado.gpsReal) return;
+  const ini = estado.pos, total = dist(ini, alvo), r = rumo(ini, alvo), t0 = performance.now();
+  const dur = Math.max(400, total / VEL * 1000);
+  estado.andando = { cancelado: false };
+  const passo = agora => {
+    if (estado.andando?.cancelado) return;
+    const f = Math.min(1, (agora - t0) / dur);
+    moveJogador([ini[0] + (alvo[0] - ini[0]) * f, ini[1] + (alvo[1] - ini[1]) * f], r);
+    if (f < 1) requestAnimationFrame(passo); else { estado.andando = null; atualizaProximos(); aoChegar?.(); }
+  };
+  requestAnimationFrame(passo);
+}
+
+mapa.on('click', e => {
+  if (estado.andando) estado.andando.cancelado = true;
+  $('dica').style.display = 'none';
+  andaAte([e.lngLat.lng, e.lngLat.lat]);
+});
+
+document.addEventListener('keydown', e => {
+  const dir = { ArrowUp: 0, w: 0, ArrowRight: 90, d: 90, ArrowDown: 180, s: 180, ArrowLeft: 270, a: 270 }[e.key];
+  if (dir === undefined || estado.gpsReal || document.activeElement?.tagName === 'INPUT') return;
+  e.preventDefault();
+  const g = (mapa.getBearing() + dir + 360) % 360;
+  moveJogador(desloca(estado.pos, 12, g), g);
+});
+
+let t0radar = 0;
+function animaRadar(t) {
+  if (!t0radar) t0radar = t;
+  const f = ((t - t0radar) % 2200) / 2200;
+  mapa.getSource('pulso')?.setData(circulo(estado.pos, 10 + f * RADAR, 48));
+  mapa.setPaintProperty('pulso', 'line-opacity', 0.8 * (1 - f));
+  requestAnimationFrame(animaRadar);
+}
+
+// ---------- orbes (comércios próximos ou ofertas da caça) ----------
+const marcadores = new Map();
+let ultimo = 0;
+function atualizaProximosLento() { const t = performance.now(); if (t - ultimo > 250) { ultimo = t; atualizaProximos(); } }
+
+function atualizaProximos() {
+  if (!LOCAIS.length) return;
+  const caca = estado.caca && ofertas(estado.caca);
+  const alvo = caca ? new Map(caca.lista.map(o => [o.loc.id, o])) : null;
+  const queremos = new Set();
+  for (const l of LOCAIS) {
+    const d = dist(estado.pos, l.p);
+    if (caca ? alvo.has(l.id) : d <= VISIVEL) queremos.add(l.id);
+  }
+  for (const [id, m] of marcadores) if (!queremos.has(id)) { m.remove(); marcadores.delete(id); }
+  for (const l of LOCAIS) {
+    if (!queremos.has(l.id)) continue;
+    let m = marcadores.get(l.id);
+    if (!m) {
+      const el = document.createElement('div');
+      el.innerHTML = '<div class="orbe"></div>';
+      el.firstChild.style.setProperty('--cor', CATS[l.c].cor);
+      el.addEventListener('click', ev => { ev.stopPropagation(); abreLocal(l); });
+      m = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(l.p).addTo(mapa);
+      marcadores.set(l.id, m);
+    }
+    const el = m.getElement().firstChild, d = dist(estado.pos, l.p), o = alvo?.get(l.id);
+    el.classList.toggle('perto', d <= RADAR);
+    el.classList.toggle('capturado', estado.capturados.has(l.id));
+    el.innerHTML = CATS[l.c].ico + (o ? `<div class="etiqueta" style="--cor-et:${o.cor}">${brl(o.v)}</div>` : '')
+      + (o && o === caca.melhor ? '<div class="coroa">👑</div>' : '');
+  }
+  if (caca) mostraAlvo(caca);
+}
+
+// ---------- caça ao preço ----------
+function ofertas(id) {
+  const lista = LOCAIS.map(loc => ({ loc, v: precoDe(loc, id), d: dist(estado.pos, loc.p) }))
+    .filter(o => o.v && o.d <= CACA).sort((a, b) => a.v - b.v || a.d - b.d);
+  const min = lista[0]?.v, max = lista.at(-1)?.v;
+  for (const o of lista) {
+    const f = max > min ? (o.v - min) / (max - min) : 0;
+    o.cor = f < 0.34 ? '#1d8a3a' : f < 0.67 ? '#d68910' : '#c0392b';
+  }
+  return { id, lista, melhor: lista[0] };
+}
+
+function montaChips() {
+  $('chips').innerHTML = PRODUTOS.map(p => `<button class="chip" data-id="${esc(p.id)}">${p.real ? '⛽ ' : ''}${esc(p.nome)}</button>`).join('');
+  $('chips').addEventListener('click', e => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    estado.caca = estado.caca === b.dataset.id ? null : b.dataset.id;
+    for (const c of $('chips').children) c.classList.toggle('ativo', c.dataset.id === estado.caca);
+    $('alvo').classList.toggle('on', !!estado.caca);
+    if (estado.caca) mapa.easeTo({ zoom: 14.2, pitch: 45, duration: 800 }); else mapa.easeTo({ zoom: 17, pitch: 62, duration: 800 });
+    atualizaProximos();
+  });
+}
+
+function mostraAlvo(c) {
+  const p = PROD[c.id], m = c.melhor;
+  if (!m) { $('alvo').innerHTML = `Nenhuma oferta de <b>${esc(p.nome)}</b> a até ${metros(CACA)}.`; return; }
+  const seta = (rumo(estado.pos, m.loc.p) - mapa.getBearing() + 360) % 360;
+  const eco = MEDIA[c.id] ? MEDIA[c.id] - m.v : 0;
+  $('alvo').innerHTML = `<span class="seta" style="transform:rotate(${seta}deg)">➤</span>
+    Mais barato perto de você: <b>${brl(m.v)}</b> em ${esc(m.loc.n)} · ${metros(m.d)}<br>
+    <small>${c.lista.length} lojas a até ${metros(CACA)} · média da cidade ${brl(MEDIA[c.id])}${eco > 0.005 ? ` · economia ${brl(eco)}` : ''}
+    · ${p.real ? '<span class="selo real">ANP real</span>' : '<span class="selo sim">simulado</span>'}</small>`;
+  $('alvo').onclick = () => abreRanking(c);
+}
+
+function abreRanking(c) {
+  const p = PROD[c.id];
+  abreFolha(`<h2>🎯 ${esc(p.nome)}</h2><div class="sub">As 8 ofertas mais baratas a até ${metros(CACA)} de você</div>
+    <ol class="ranking">${c.lista.slice(0, 8).map((o, i) => `<li><a href="#" data-i="${i}"><b>${brl(o.v)}</b> · ${esc(o.loc.n)}</a> <small>${metros(o.d)}</small></li>`).join('')}</ol>
+    <button class="btn laranja" id="irMelhor">Ir até o mais barato</button>`);
+  $('folhaConteudo').querySelectorAll('a[data-i]').forEach(a => a.onclick = e => { e.preventDefault(); abreLocal(c.lista[+a.dataset.i].loc); });
+  $('irMelhor').onclick = () => { fechaFolha(); andaAte(c.melhor.loc.p, () => abreLocal(c.melhor.loc)); };
+}
+
+// ---------- ficha do comércio ----------
+function abreLocal(l) {
+  const d = dist(estado.pos, l.p), ps = precos(l).slice().sort((a, b) => PROD[a.id].nome.localeCompare(PROD[b.id].nome));
+  const real = l.c === 'posto', perto = d <= RADAR, ja = estado.capturados.has(l.id);
+  const linhas = ps.map(x => {
+    const m = MEDIA[x.id], barato = m && x.v < m * 0.97;
+    const quando = x.real ? `ANP, coleta ${x.quando.split('-').reverse().join('/')}` : x.agora ? 'confirmado agora por cupom' : `há ${x.dias || 0} dia(s)`;
+    return `<tr class="${barato ? 'barato' : ''}${estado.caca === x.id ? ' caca' : ''}"><td>${esc(PROD[x.id].nome)}<br><small>${quando}${barato ? ' · abaixo da média' : ''}</small></td><td class="v">${brl(x.v)}${x.real ? '/L' : ''}</td></tr>`;
+  }).join('');
+  abreFolha(`<h2>${CATS[l.c].ico} ${esc(l.n)}</h2>
+    <div class="sub">${esc(CATS[l.c].nome)} · ${metros(d)} de você${l.a ? ` · ${esc(l.a)}` : ''}${l.bandeira ? ` · bandeira ${esc(l.bandeira)}` : ''}</div>
+    ${real ? '<span class="selo real">preço real ANP</span>' : '<span class="selo sim">preços simulados</span>'}
+    <span class="selo real">local real (${real ? 'ANP + CNEFE' : 'Overture Maps'})</span>
+    <table class="precos">${linhas || '<tr><td>Ainda sem preços. Seja o primeiro a enviar um cupom daqui.</td></tr>'}</table>
+    ${ja ? '<button class="btn" disabled>✓ Você já confirmou preços aqui</button>'
+      : perto ? '<button class="btn laranja" id="captura">Confirmar preços aqui (+20 XP)</button>'
+        : `<button class="btn" id="vai">${estado.gpsReal ? 'Rota a pé até aqui' : 'Andar até aqui'} (faltam ${metros(d - RADAR)} para confirmar)</button>`}`);
+  $('captura')?.addEventListener('click', () => { estado.capturados.add(l.id); ganhaXp(20, 'Preços confirmados!'); fechaFolha(); atualizaProximos(); });
+  $('vai')?.addEventListener('click', () => {
+    if (estado.gpsReal) return window.open(`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${l.y},${l.x}`, '_blank');
+    fechaFolha(); andaAte(desloca(l.p, 20, rumo(l.p, estado.pos)), () => abreLocal(l));
+  });
+}
+
+function abreFolha(html) { $('folhaConteudo').innerHTML = html; $('folha').classList.add('on'); }
+function fechaFolha() { $('folha').classList.remove('on'); }
+$('fechaFolha').onclick = fechaFolha;
+
+// ---------- XP ----------
+function toast(titulo, sub) {
+  const t = $('toast'); t.innerHTML = `${esc(titulo)}<br><small>${esc(sub)}</small>`; t.classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200);
+}
+function ganhaXp(n, msg) { estado.xp += n; salva(); atualizaHud(); toast(msg, `+${n} XP`); }
+function atualizaHud() {
+  const nivel = Math.floor(estado.xp / 100) + 1;
+  $('nivel').textContent = nivel;
+  $('xpbar').style.width = `${estado.xp % 100}%`;
+  $('xptxt').textContent = `${estado.xp} XP · nível ${nivel} · ${estado.capturados.size} lojas confirmadas`;
+}
+
+// ---------- cupom (simulação do fluxo NFC-e por QR code) ----------
+function ean13(r) {
+  const d = [7, 8, 9, ...Array.from({ length: 9 }, () => Math.floor(r() * 10))];
+  const s = d.reduce((a, x, i) => a + x * (i % 2 ? 3 : 1), 0);
+  return d.join('') + ((10 - s % 10) % 10);
+}
+
+function abreCupom() {
+  const loja = LOCAIS.filter(l => l.c === 'mercado').sort((a, b) => dist(estado.pos, a.p) - dist(estado.pos, b.p))[0];
+  const m = $('modal');
+  m.innerHTML = `<h2 style="text-align:center;margin:0">Aponte para o QR code do cupom</h2>
+    <p style="text-align:center;font-size:13px;opacity:.8">A leitura acontece no seu celular. O CPF é descartado antes de enviar.</p>
+    <div class="visor"></div><button class="btn" id="cancela">Cancelar</button>`;
+  m.classList.add('on');
+  $('cancela').onclick = () => m.classList.remove('on');
+  setTimeout(() => {
+    if (!m.classList.contains('on')) return;
+    const r = rng(loja.id + estado.xp), itens = precos(loja).filter(() => r() < 0.6).slice(0, 8)
+      .map(x => ({ ...x, v: arred(x.v * (0.95 + r() * 0.08)), gtin: PROD[x.id].generico ? 'SEM GTIN' : ean13(r) }));
+    const total = itens.reduce((a, x) => a + x.v, 0);
+    m.innerHTML = `<h2 style="text-align:center;margin:0">Cupom lido ✓</h2>
+      <div class="cupom"><div style="text-align:center"><b>${esc(loja.n.toUpperCase())}</b><br>CNPJ 00.000.000/0001-00 (exemplo)<br>NFC-e nº 000123 · série 1<br>----------------------------------</div>
+      ${itens.map(x => `<div class="linha"><span>${esc(PROD[x.id].nome)}<br><small>${x.gtin}</small></span><span>${brl(x.v)}</span></div>`).join('')}
+      <div>----------------------------------</div><div class="linha"><b>TOTAL</b><b>${brl(total)}</b></div>
+      <div class="linha riscado"><span>CONSUMIDOR CPF 123.456.789-00</span></div></div>
+      <p style="text-align:center"><span class="selo lgpd">LGPD: CPF descartado no aparelho</span><span class="selo sim">cupom de exemplo</span></p>
+      <p style="text-align:center;font-size:13px">Vai para o mapa: produto, código de barras, preço, data e CNPJ da loja. Itens sem código de barras (hortifrúti, açougue) entram como produto genérico.</p>
+      <button class="btn laranja" id="envia">Enviar ${itens.length} preços (+50 XP)</button>`;
+    $('envia').onclick = () => {
+      const novos = new Map(itens.map(x => [x.id, x]));
+      estado.ajustes[loja.id] = precos(loja).map(x => novos.has(x.id) ? { ...x, v: novos.get(x.id).v, agora: true } : x);
+      m.classList.remove('on');
+      ganhaXp(50, `${itens.length} preços atualizados`);
+      atualizaProximos();
+      setTimeout(() => abreLocal(loja), 900);
+    };
+  }, 1800);
+}
+
+// ---------- fontes ----------
+function abreFontes() {
+  const n = c => LOCAIS.filter(l => l.c === c).length;
+  abreFolha(`<h2>De onde vêm os dados</h2><div class="sub">Tudo aberto e gratuito. Nada de API paga nem raspagem.</div>
+    <ul class="fontes">
+    <li><span class="selo real">real</span><b>Comércios</b>: Overture Maps, release 2026-11-18 (licença CDLA Permissive 2.0 / ODbL). ${n('mercado')} mercados, ${n('farmacia')} farmácias, ${n('pet')} pet shops, ${n('acougue')} açougues, ${n('hortifruti')} hortifrútis dentro do limite do município.</li>
+    <li><span class="selo real">real</span><b>Combustível</b>: ANP, levantamento semanal de preços, nov/2026. ${n('posto')} postos de Limeira, endereço geocodificado pelo CNEFE 2022 do IBGE.</li>
+    <li><span class="selo real">real</span><b>Limite municipal</b>: IBGE, malha municipal (código 3526902).</li>
+    <li><span class="selo real">real</span><b>Mapa base</b>: imagem de satélite Esri World Imagery com ruas e nomes da Esri (uso de demonstração; em produção exige conta ArcGIS ou troca por base aberta).</li><li><b>Sua posição</b>: GPS do aparelho. Fora de Limeira, o app simula um passeio a partir do Centro.</li>
+    <li><span class="selo sim">simulado</span><b>Preços de mercado, farmácia e pet</b>: gerados para a demonstração. No produto real, vêm dos cupons escaneados pelos usuários (QR code da NFC-e) e dos arquivos de nota cedidos pelos lojistas parceiros.</li>
+    </ul>`);
+}
+
+// ---------- botões ----------
+$('btnCacar').onclick = () => { $('busca').classList.toggle('on'); if (!$('busca').classList.contains('on') && estado.caca) $('chips').querySelector('.ativo')?.click(); };
+$('btnCupom').onclick = abreCupom;
+$('btnFontes').onclick = abreFontes;
+$('btnCentro').onclick = () => mapa.easeTo({ center: estado.pos, zoom: 17, pitch: 62, duration: 600 });
+
+// GPS: liga ao abrir. Dentro de Limeira o jogador segue o GPS; fora, fica no modo simulado no Centro.
+let avisouFora = false;
+function iniciaGps() {
+  if (!navigator.geolocation) return toast('Este aparelho não tem GPS disponível', 'modo simulado');
+  navigator.geolocation.watchPosition(g => {
+    const p = [g.coords.longitude, g.coords.latitude], longe = dist(p, CENTRO);
+    if (longe > 15000) {
+      if (!avisouFora) toast(`Você está a ${metros(longe)} de Limeira`, 'modo simulado no Centro');
+      avisouFora = true; estado.gpsReal = false; $('gps').textContent = '📍 simulado'; return;
+    }
+    if (estado.andando) estado.andando.cancelado = true;
+    if (!estado.gpsReal) toast('GPS ativo', `precisão ${Math.round(g.coords.accuracy)} m`);
+    estado.gpsReal = true; $('gps').textContent = `📍 GPS ±${Math.round(g.coords.accuracy)} m`;
+    moveJogador(p, Number.isFinite(g.coords.heading) ? g.coords.heading : undefined);
+  }, e => { toast('GPS indisponível', e.code === 1 ? 'permissão negada · modo simulado' : 'modo simulado'); $('gps').textContent = '📍 simulado'; },
+  { enableHighAccuracy: true, maximumAge: 2000 });
+}
+mapa.on('rotate', () => estado.caca && atualizaProximosLento());
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

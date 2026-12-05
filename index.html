@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#143c2d">
+<title>Caça Preço Limeira (protótipo)</title>
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
+<style>
+:root{--verde:#143c2d;--verde2:#1f5c44;--laranja:#ff961e;--lima:#9ad94f;--creme:#fff8ea;--txt:#1d2a24;--sombra:0 6px 20px rgba(0,0,0,.25)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--txt);background:var(--verde)}
+#mapa{position:absolute;inset:0}
+button{font:inherit;cursor:pointer;border:0}
+.aviso{position:absolute;top:env(safe-area-inset-top,0);left:0;right:0;z-index:5;background:#2a2a2a;color:#ffe7b8;font-size:11px;text-align:center;padding:3px 8px}
+.hud{position:absolute;top:calc(24px + env(safe-area-inset-top,0));left:10px;right:10px;z-index:4;display:flex;gap:8px;align-items:flex-start}
+.perfil{background:var(--creme);border-radius:18px;padding:6px 12px 6px 6px;display:flex;gap:8px;align-items:center;box-shadow:var(--sombra)}
+.perfil .avatar{width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ffd27a,var(--laranja));display:grid;place-items:center;font-weight:800;color:var(--verde)}
+.perfil b{font-size:13px;display:block}
+.barra{width:110px;height:7px;border-radius:4px;background:#e2d9c6;overflow:hidden;margin-top:3px}
+.barra i{display:block;height:100%;background:linear-gradient(90deg,var(--lima),#3cb371);width:0;transition:width .6s}
+.perfil small{font-size:10px;color:#6b6b6b}
+.esp{flex:1}
+.gps{align-self:center;white-space:nowrap;background:rgba(20,60,45,.85);color:#fff;font-size:11px;font-weight:700;padding:5px 9px;border-radius:12px}
+.redondo{width:44px;height:44px;border-radius:50%;background:var(--creme);box-shadow:var(--sombra);font-size:20px;display:grid;place-items:center}
+.busca{position:absolute;top:calc(84px + env(safe-area-inset-top,0));left:10px;right:10px;z-index:4;display:none}
+.busca.on{display:block}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:none}
+.chip{white-space:nowrap;background:var(--creme);border-radius:16px;padding:7px 12px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.chip.ativo{background:var(--laranja);color:#fff;font-weight:700}
+.alvo{display:none;background:var(--verde);color:#fff;border-radius:14px;padding:10px 12px;box-shadow:var(--sombra);font-size:13px}
+.alvo.on{display:block}
+.alvo b{color:var(--lima)}
+.alvo .seta{display:inline-block;transition:transform .3s;font-size:18px;color:var(--laranja)}
+.rodape{position:absolute;bottom:calc(30px + env(safe-area-inset-bottom,0));left:0;right:0;z-index:4;display:flex;justify-content:center;gap:18px;align-items:flex-end}
+.acao{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;color:#fff;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000}
+.acao span{width:56px;height:56px;border-radius:50%;background:var(--creme);display:grid;place-items:center;font-size:24px;box-shadow:var(--sombra)}
+.acao.grande span{width:74px;height:74px;font-size:32px;background:radial-gradient(circle at 40% 35%,#ffd27a,var(--laranja));border:4px solid #fff}
+/* marcadores */
+.jogador{width:46px;height:46px;position:relative;pointer-events:none}
+.jogador .corpo{position:absolute;inset:8px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ffd27a,var(--laranja));border:3px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,.4)}
+.jogador .cone{position:absolute;left:50%;top:-14px;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:16px solid rgba(255,150,30,.9);transform:translateX(-50%)}
+.orbe{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:20px;background:#fff;border:3px solid var(--cor,#3cb371);box-shadow:0 6px 10px rgba(0,0,0,.35);animation:flutua 2.4s ease-in-out infinite;cursor:pointer;position:relative}
+.orbe.perto{box-shadow:0 0 0 6px rgba(154,217,79,.55),0 6px 10px rgba(0,0,0,.35)}
+.orbe.capturado::after{content:"✓";position:absolute;right:-6px;top:-6px;background:var(--lima);color:var(--verde);border-radius:50%;width:18px;height:18px;font-size:12px;display:grid;place-items:center;font-weight:900}
+.etiqueta{position:absolute;bottom:42px;left:50%;transform:translateX(-50%);background:var(--cor-et,#fff);color:#fff;font-weight:800;font-size:12px;padding:3px 7px;border-radius:9px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.coroa{position:absolute;top:-30px;left:50%;transform:translateX(-50%);font-size:22px;animation:pulsa 1s infinite alternate}
+@keyframes flutua{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes pulsa{to{transform:translateX(-50%) scale(1.25)}}
+/* folha inferior */
+.folha{position:absolute;left:0;right:0;bottom:0;z-index:6;background:var(--creme);border-radius:22px 22px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.35);transform:translateY(105%);transition:transform .3s;max-height:72vh;overflow:auto;padding:14px 16px calc(18px + env(safe-area-inset-bottom,0))}
+.folha.on{transform:none}
+.folha h2{margin:0 0 2px;font-size:18px}
+.folha .sub{font-size:12px;color:#666;margin-bottom:8px}
+.fecha{position:sticky;top:0;float:right;background:#e8dfcc;border-radius:50%;width:30px;height:30px}
+.selo{display:inline-block;font-size:10px;font-weight:800;border-radius:6px;padding:2px 6px;margin-right:4px}
+.selo.real{background:#d6f2c0;color:#235b0d}.selo.sim{background:#ffe3c2;color:#8a4a00}.selo.lgpd{background:#d9e8ff;color:#123e7a}
+table.precos{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+table.precos td{padding:7px 2px;border-bottom:1px solid #eadfc8}
+table.precos td.v{text-align:right;font-weight:800;white-space:nowrap}
+table.precos tr.barato td.v{color:#1d8a3a}
+table.precos small{color:#888;font-size:11px}
+.btn{display:block;width:100%;margin-top:12px;padding:13px;border-radius:14px;background:var(--verde);color:#fff;font-weight:800;font-size:15px}
+.btn.laranja{background:var(--laranja)}
+.btn[disabled]{background:#b9b1a0}
+.ranking li{margin:6px 0;font-size:14px}
+.ranking b{color:#1d8a3a}
+/* cupom */
+.modal{position:absolute;inset:0;z-index:8;background:rgba(10,20,15,.92);display:none;color:#fff;padding:calc(30px + env(safe-area-inset-top,0)) 18px 20px;overflow:auto}
+.modal.on{display:block}
+.visor{width:230px;height:230px;margin:20px auto;border:4px solid var(--lima);border-radius:20px;position:relative;overflow:hidden;background:repeating-linear-gradient(45deg,#1b2a22 0 8px,#22352b 8px 16px)}
+.visor::after{content:"";position:absolute;left:0;right:0;height:3px;background:var(--laranja);box-shadow:0 0 12px var(--laranja);animation:varre 1.2s linear infinite}
+@keyframes varre{from{top:0}to{top:100%}}
+.cupom{background:#fff;color:#222;font-family:ui-monospace,Consolas,monospace;font-size:12px;border-radius:6px;padding:12px;max-width:360px;margin:12px auto}
+.cupom .linha{display:flex;justify-content:space-between;gap:8px}
+.cupom .riscado{text-decoration:line-through;color:#c00}
+.ganho{font-size:26px;font-weight:900;color:var(--lima);text-align:center;margin:10px 0;animation:pulsa2 .6s 3 alternate}
+@keyframes pulsa2{to{transform:scale(1.15)}}
+.toast{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) scale(.8);z-index:9;background:var(--verde);color:#fff;font-weight:900;font-size:20px;padding:14px 20px;border-radius:16px;box-shadow:var(--sombra);opacity:0;transition:all .3s;pointer-events:none;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.fontes li{margin-bottom:8px;font-size:13px}
+.dica{position:absolute;bottom:calc(128px + env(safe-area-inset-bottom,0));left:50%;transform:translateX(-50%);z-index:4;background:rgba(20,60,45,.88);color:#fff;font-size:12px;padding:6px 12px;border-radius:12px;white-space:nowrap}
+.maplibregl-ctrl-attrib{font-size:9px}
+</style>
+</head>
+<body>
+<div class="aviso">PROTÓTIPO · combustível = ANP real · demais preços simulados</div>
+<div id="mapa"></div>
+
+<div class="hud">
+  <div class="perfil" id="perfil">
+    <div class="avatar" id="nivel">1</div>
+    <div><b>Caçador(a) de preço</b><div class="barra"><i id="xpbar"></i></div><small id="xptxt">0 XP</small></div>
+  </div>
+  <div class="esp"></div>
+  <span class="gps" id="gps">📍 buscando GPS…</span>
+  <button class="redondo" id="btnFontes" title="Fontes de dados" aria-label="Fontes de dados">ⓘ</button>
+</div>
+
+<div class="busca" id="busca">
+  <div class="chips" id="chips"></div>
+  <div class="alvo" id="alvo"></div>
+</div>
+
+<div class="dica" id="dica">Toque no mapa para andar · setas/WASD no teclado</div>
+
+<div class="rodape">
+  <button class="acao" id="btnCentro"><span>⌖</span>Centralizar</button>
+  <button class="acao grande" id="btnCacar"><span>🎯</span>Caçar preço</button>
+  <button class="acao" id="btnCupom"><span>🧾</span>Cupom</button>
+</div>
+
+<div class="folha" id="folha"><button class="fecha" id="fechaFolha" aria-label="Fechar">✕</button><div id="folhaConteudo"></div></div>
+<div class="modal" id="modal"></div>
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
