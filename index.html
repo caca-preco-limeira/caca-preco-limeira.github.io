@@ -2,131 +2,99 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#143c2d">
-<title>Caça Preço Limeira (protótipo)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#143C2D">
+<title>Caça Preço Limeira · protótipo</title>
+<meta name="description" content="Veja no mapa onde está o menor preço perto de você em Limeira. Protótipo: lojas e postos reais, combustível com preço real da ANP, demais preços simulados.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:title" content="Caça Preço Limeira">
+<meta property="og:description" content="O menor preço de Limeira, no mapa. Protótipo navegável com dados reais da cidade.">
+<meta property="og:url" content="https://caca-preco-limeira.github.io/">
+<meta property="og:image" content="https://caca-preco-limeira.github.io/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="referrer" content="strict-origin-when-cross-origin">
+<script>try{if(JSON.parse(localStorage.getItem('cp-bv')))document.documentElement.classList.add('voltou')}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css">
-<style>
-:root{--verde:#143c2d;--verde2:#1f5c44;--laranja:#ff961e;--lima:#9ad94f;--creme:#fff8ea;--txt:#1d2a24;--sombra:0 6px 20px rgba(0,0,0,.25)}
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--txt);background:var(--verde)}
-#mapa{position:absolute;inset:0}
-button{font:inherit;cursor:pointer;border:0}
-.aviso{position:absolute;top:env(safe-area-inset-top,0);left:0;right:0;z-index:5;background:#2a2a2a;color:#ffe7b8;font-size:11px;text-align:center;padding:3px 8px}
-.hud{position:absolute;top:calc(24px + env(safe-area-inset-top,0));left:10px;right:10px;z-index:4;display:flex;gap:8px;align-items:flex-start}
-.perfil{background:var(--creme);border-radius:18px;padding:6px 12px 6px 6px;display:flex;gap:8px;align-items:center;box-shadow:var(--sombra)}
-.perfil .avatar{width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ffd27a,var(--laranja));display:grid;place-items:center;font-weight:800;color:var(--verde)}
-.perfil b{font-size:13px;display:block}
-.barra{width:110px;height:7px;border-radius:4px;background:#e2d9c6;overflow:hidden;margin-top:3px}
-.barra i{display:block;height:100%;background:linear-gradient(90deg,var(--lima),#3cb371);width:0;transition:width .6s}
-.perfil small{font-size:10px;color:#6b6b6b}
-.esp{flex:1}
-.gps{align-self:center;white-space:nowrap;background:rgba(20,60,45,.85);color:#fff;font-size:11px;font-weight:700;padding:5px 9px;border-radius:12px}
-.redondo{width:44px;height:44px;border-radius:50%;background:var(--creme);box-shadow:var(--sombra);font-size:20px;display:grid;place-items:center}
-.busca{position:absolute;top:calc(84px + env(safe-area-inset-top,0));left:10px;right:10px;z-index:4;display:none}
-.busca.on{display:block}
-.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:none}
-.chip{white-space:nowrap;background:var(--creme);border-radius:16px;padding:7px 12px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
-.chip.ativo{background:var(--laranja);color:#fff;font-weight:700}
-.alvo{display:none;background:var(--verde);color:#fff;border-radius:14px;padding:10px 12px;box-shadow:var(--sombra);font-size:13px}
-.alvo.on{display:block}
-.alvo b{color:var(--lima)}
-.alvo .seta{display:inline-block;transition:transform .3s;font-size:18px;color:var(--laranja)}
-.rodape{position:absolute;bottom:calc(30px + env(safe-area-inset-bottom,0));left:0;right:0;z-index:4;display:flex;justify-content:center;gap:18px;align-items:flex-end}
-.acao{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;color:#fff;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000}
-.acao span{width:56px;height:56px;border-radius:50%;background:var(--creme);display:grid;place-items:center;font-size:24px;box-shadow:var(--sombra)}
-.acao.grande span{width:74px;height:74px;font-size:32px;background:radial-gradient(circle at 40% 35%,#ffd27a,var(--laranja));border:4px solid #fff}
-/* marcadores */
-.jogador{width:46px;height:46px;position:relative;pointer-events:none}
-.jogador .corpo{position:absolute;inset:8px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ffd27a,var(--laranja));border:3px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,.4)}
-.jogador .cone{position:absolute;left:50%;top:-14px;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:16px solid rgba(255,150,30,.9);transform:translateX(-50%)}
-.orbe{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:20px;background:#fff;border:3px solid var(--cor,#3cb371);box-shadow:0 6px 10px rgba(0,0,0,.35);animation:flutua 2.4s ease-in-out infinite;cursor:pointer;position:relative}
-.orbe.perto{box-shadow:0 0 0 6px rgba(154,217,79,.55),0 6px 10px rgba(0,0,0,.35)}
-.orbe.capturado::after{content:"✓";position:absolute;right:-6px;top:-6px;background:var(--lima);color:var(--verde);border-radius:50%;width:18px;height:18px;font-size:12px;display:grid;place-items:center;font-weight:900}
-.etiqueta{position:absolute;bottom:42px;left:50%;transform:translateX(-50%);background:var(--cor-et,#fff);color:#fff;font-weight:800;font-size:12px;padding:3px 7px;border-radius:9px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3)}
-.coroa{position:absolute;top:-30px;left:50%;transform:translateX(-50%);font-size:22px;animation:pulsa 1s infinite alternate}
-@keyframes flutua{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
-@keyframes pulsa{to{transform:translateX(-50%) scale(1.25)}}
-/* folha inferior */
-.folha{position:absolute;left:0;right:0;bottom:0;z-index:6;background:var(--creme);border-radius:22px 22px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.35);transform:translateY(105%);transition:transform .3s;max-height:72vh;overflow:auto;padding:14px 16px calc(18px + env(safe-area-inset-bottom,0))}
-.folha.on{transform:none}
-.folha h2{margin:0 0 2px;font-size:18px}
-.folha .sub{font-size:12px;color:#666;margin-bottom:8px}
-.fecha{position:sticky;top:0;float:right;background:#e8dfcc;border-radius:50%;width:30px;height:30px}
-.selo{display:inline-block;font-size:10px;font-weight:800;border-radius:6px;padding:2px 6px;margin-right:4px}
-.selo.real{background:#d6f2c0;color:#235b0d}.selo.sim{background:#ffe3c2;color:#8a4a00}.selo.lgpd{background:#d9e8ff;color:#123e7a}
-table.precos{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
-table.precos td{padding:7px 2px;border-bottom:1px solid #eadfc8}
-table.precos td.v{text-align:right;font-weight:800;white-space:nowrap}
-table.precos tr.barato td.v{color:#1d8a3a}
-table.precos small{color:#888;font-size:11px}
-.btn{display:block;width:100%;margin-top:12px;padding:13px;border-radius:14px;background:var(--verde);color:#fff;font-weight:800;font-size:15px}
-.btn.laranja{background:var(--laranja)}
-.btn[disabled]{background:#b9b1a0}
-.ranking li{margin:6px 0;font-size:14px}
-.ranking b{color:#1d8a3a}
-/* cupom */
-.modal{position:absolute;inset:0;z-index:8;background:rgba(10,20,15,.92);display:none;color:#fff;padding:calc(30px + env(safe-area-inset-top,0)) 18px 20px;overflow:auto}
-.modal.on{display:block}
-.visor{width:230px;height:230px;margin:20px auto;border:4px solid var(--lima);border-radius:20px;position:relative;overflow:hidden;background:repeating-linear-gradient(45deg,#1b2a22 0 8px,#22352b 8px 16px)}
-.visor::after{content:"";position:absolute;left:0;right:0;height:3px;background:var(--laranja);box-shadow:0 0 12px var(--laranja);animation:varre 1.2s linear infinite}
-@keyframes varre{from{top:0}to{top:100%}}
-.cupom{background:#fff;color:#222;font-family:ui-monospace,Consolas,monospace;font-size:12px;border-radius:6px;padding:12px;max-width:360px;margin:12px auto}
-.cupom .linha{display:flex;justify-content:space-between;gap:8px}
-.cupom .riscado{text-decoration:line-through;color:#c00}
-.ganho{font-size:26px;font-weight:900;color:var(--lima);text-align:center;margin:10px 0;animation:pulsa2 .6s 3 alternate}
-@keyframes pulsa2{to{transform:scale(1.15)}}
-.navbar{position:absolute;top:calc(84px + env(safe-area-inset-top,0));left:10px;right:10px;z-index:5;display:none;align-items:center;gap:12px;background:#0f6b3a;color:#fff;border-radius:16px;padding:12px 14px;box-shadow:var(--sombra)}
-.navbar.on{display:flex}
-.navIco{font-size:38px;line-height:1;width:44px;text-align:center}
-.navCorpo{flex:1;font-size:17px;line-height:1.25}
-.navCorpo small{display:block;font-size:12px;opacity:.85;margin-top:2px}
-#navFecha{background:rgba(255,255,255,.18);color:#fff;border-radius:50%;width:34px;height:34px;font-size:16px}
-.toast{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) scale(.8);z-index:9;background:var(--verde);color:#fff;font-weight:900;font-size:20px;padding:14px 20px;border-radius:16px;box-shadow:var(--sombra);opacity:0;transition:all .3s;pointer-events:none;text-align:center}
-.toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
-.fontes li{margin-bottom:8px;font-size:13px}
-.dica{position:absolute;bottom:calc(128px + env(safe-area-inset-bottom,0));left:50%;transform:translateX(-50%);z-index:4;background:rgba(20,60,45,.88);color:#fff;font-size:12px;padding:6px 12px;border-radius:12px;white-space:nowrap}
-.maplibregl-ctrl-attrib{font-size:9px}
-</style>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/rubik-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/nunito-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
+<link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-<div class="aviso">PROTÓTIPO · combustível = ANP real · demais preços simulados</div>
-<div id="mapa"></div>
+<!-- Ícones: Lucide (lucide.dev), licença ISC, (c) Lucide Icons and Contributors. Marca: Caça Preço Limeira. -->
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><symbol id="i-arrow-up-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17V7h10" /> <path d="M17 17 7 7" /></symbol><symbol id="i-arrow-up-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10" /> <path d="M7 17 17 7" /></symbol><symbol id="i-arrow-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7" /> <path d="M12 19V5" /></symbol><symbol id="i-badge-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76" /> <path d="m16 9-5.5 5.5L8 12" /></symbol><symbol id="i-beef" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.4 13.7A6.5 6.5 0 1 0 6.28 6.6c-1.1 3.13-.78 3.9-3.18 6.08A3 3 0 0 0 5 18c4 0 8.4-1.8 11.4-4.3" /> <path d="m18.5 6 1.754 3.5a6.48 6.48 0 0 1-1.854 8.2C15.4 20.2 11 22 7 22a3 3 0 0 1-2.68-1.66L2.4 16.5" /> <circle cx="12.5" cy="8.5" r="2.5" /></symbol><symbol id="i-building-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12h4" /> <path d="M10 8h4" /> <path d="M14 21v-3a2 2 0 0 0-4 0v3" /> <path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2" /> <path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16" /></symbol><symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></symbol><symbol id="i-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></symbol><symbol id="i-citrus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.66 17.67a1.08 1.08 0 0 1-.04 1.6A12 12 0 0 1 4.73 2.38a1.1 1.1 0 0 1 1.61-.04z" /> <path d="M19.65 15.66A8 8 0 0 1 8.35 4.34" /> <path d="m14 10-5.5 5.5" /> <path d="M14 17.85V10H6.15" /></symbol><symbol id="i-corner-up-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20v-7a4 4 0 0 0-4-4H4" /> <path d="M9 14 4 9l5-5" /></symbol><symbol id="i-corner-up-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5" /> <path d="M4 20v-7a4 4 0 0 1 4-4h12" /></symbol><symbol id="i-croissant" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 18H4.774a1.5 1.5 0 0 1-1.352-.97 11 11 0 0 1 .132-6.487" /> <path d="M18 10.2V4.774a1.5 1.5 0 0 0-.97-1.352 11 11 0 0 0-6.486.132" /> <path d="M18 5a4 3 0 0 1 4 3 2 2 0 0 1-2 2 10 10 0 0 0-5.139 1.42" /> <path d="M5 18a3 4 0 0 0 3 4 2 2 0 0 0 2-2 10 10 0 0 1 1.42-5.14" /> <path d="M8.709 2.554a10 10 0 0 0-6.155 6.155 1.5 1.5 0 0 0 .676 1.626l9.807 5.42a2 2 0 0 0 2.718-2.718l-5.42-9.807a1.5 1.5 0 0 0-1.626-.676" /></symbol><symbol id="i-crown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z" /> <path d="M5 21h14" /></symbol><symbol id="i-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" /></symbol><symbol id="i-fuel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0v-6.998a2 2 0 0 0-.59-1.42L18 5" /> <path d="M14 21V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v16" /> <path d="M2 21h13" /> <path d="M3 9h11" /></symbol><symbol id="i-gift" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14" /> <path d="M20 11v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8" /> <path d="M7.5 7a1 1 0 0 1 0-5A4.8 8 0 0 1 12 7a4.8 8 0 0 1 4.5-5 1 1 0 0 1 0 5" /> <rect x="3" y="7" width="18" height="4" rx="1" /></symbol><symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="M12 16v-4" /> <path d="M12 8h.01" /></symbol><symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /> <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /> <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" /></symbol><symbol id="i-locate-fixed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="2" x2="5" y1="12" y2="12" /> <line x1="19" x2="22" y1="12" y2="12" /> <line x1="12" x2="12" y1="2" y2="5" /> <line x1="12" x2="12" y1="19" y2="22" /> <circle cx="12" cy="12" r="7" /> <circle cx="12" cy="12" r="3" /></symbol><symbol id="i-map-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /> <circle cx="12" cy="10" r="3" /></symbol><symbol id="i-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" /></symbol><symbol id="i-megaphone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" /> <path d="M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14" /> <path d="M8 6v8" /></symbol><symbol id="i-navigation-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.43 20.9a1 1 0 0 1-1.36-1.28l7-17a1 1 0 0 1 1.85 0l7 17a1 1 0 0 1-1.35 1.28l-5.28-2.5a3 3 0 0 0-2.58 0z" /></symbol><symbol id="i-paw-print" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="4" r="2" /> <circle cx="18" cy="8" r="2" /> <circle cx="20" cy="16" r="2" /> <path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045q-.64-2.065-2.7-2.705A3.5 3.5 0 0 1 5.5 10Z" /></symbol><symbol id="i-pill" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7" /> <path d="m8.5 8.5 7 7" /></symbol><symbol id="i-qr-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1" /> <rect width="5" height="5" x="16" y="3" rx="1" /> <rect width="5" height="5" x="3" y="16" rx="1" /> <path d="M21 16h-3a2 2 0 0 0-2 2v3" /> <path d="M21 21v.01" /> <path d="M12 7v3a2 2 0 0 1-2 2H7" /> <path d="M3 12h.01" /> <path d="M12 3h.01" /> <path d="M12 16v.01" /> <path d="M16 12h1" /> <path d="M21 12v.01" /> <path d="M12 21v-1" /></symbol><symbol id="i-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V7" /> <path d="M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8" /> <path d="M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z" /></symbol><symbol id="i-rotate-cw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /></symbol><symbol id="i-route" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15" /> <circle cx="18" cy="19" r="3" /> <circle cx="6" cy="5" r="3" /></symbol><symbol id="i-satellite" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m13.5 6.5-3.148-3.148a1.205 1.205 0 0 0-1.704 0L6.352 5.648a1.205 1.205 0 0 0 0 1.704L9.5 10.5" /> <path d="M16.5 7.5 19 5" /> <path d="m17.5 10.5 3.148 3.148a1.205 1.205 0 0 1 0 1.704l-2.296 2.296a1.205 1.205 0 0 1-1.704 0L13.5 14.5" /> <path d="M9 21a6 6 0 0 0-6-6" /> <path d="M9.352 10.648a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l4.296-4.296a1.205 1.205 0 0 0 0-1.704l-2.296-2.296a1.205 1.205 0 0 0-1.704 0z" /></symbol><symbol id="i-scan-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2" /> <path d="M17 3h2a2 2 0 0 1 2 2v2" /> <path d="M21 17v2a2 2 0 0 1-2 2h-2" /> <path d="M7 21H5a2 2 0 0 1-2-2v-2" /> <path d="M7 12h10" /></symbol><symbol id="i-shield-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></symbol><symbol id="i-shopping-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2.05 2.05 1.099-.028a1 1 0 0 1 1.008.815l2.69 14.347A1 1 0 0 0 7.83 18H18" /> <path d="M4.563 5h16.435a1 1 0 0 1 .981 1.204l-1.026 6.226A2 2 0 0 1 18.962 14H6.25" /> <circle cx="18" cy="20" r="2" /> <circle cx="8" cy="20" r="2" /></symbol><symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /> <path d="M20 2v4" /> <path d="M22 4h-4" /> <circle cx="4" cy="20" r="2" /></symbol><symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" /></symbol><symbol id="i-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" /> <path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" /> <path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05" /></symbol><symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" /> <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" /></symbol><symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <circle cx="12" cy="12" r="6" /> <circle cx="12" cy="12" r="2" /></symbol><symbol id="i-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2" /> <path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2" /> <path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3" /> <path d="M4 22h16" /> <path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z" /> <path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3" /></symbol><symbol id="i-undo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5" /> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" /></symbol><symbol id="i-user-round" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5" /> <path d="M20 21a8 8 0 0 0-16 0" /></symbol><symbol id="i-wifi-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01" /> <path d="M8.5 16.429a5 5 0 0 1 7 0" /> <path d="M5 12.859a10 10 0 0 1 5.17-2.69" /> <path d="M19 12.859a10 10 0 0 0-2.007-1.523" /> <path d="M2 8.82a15 15 0 0 1 4.177-2.643" /> <path d="M22 8.82a15 15 0 0 0-11.288-3.764" /> <path d="m2 2 20 20" /></symbol><symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></symbol><symbol id="i-marca" viewBox="92 10 328 482"><path d="M256 492C232 460 92 352 92 236A164 164 0 0 1 420 236C420 352 280 460 256 492Z" fill="#FF961E"/><path d="M135.7 192.2A128 128 0 0 1 201.9 120" fill="none" stroke="#FFBA5C" stroke-width="16" stroke-linecap="round"/><circle cx="256" cy="236" r="88" fill="#FBF6EA"/><circle cx="256" cy="236" r="36" fill="#143C2D"/><path d="M262 76C268 34 312 6 376 10Q318 46 262 76Z" fill="#9AD94F"/><path d="M262 76Q318 46 376 10C370 66 326 96 262 76Z" fill="#5FA83A"/></symbol></svg>
+<div class="splash" id="splash" role="status" aria-live="polite">
+  <svg class="marca" viewBox="0 0 328 482" aria-hidden="true"><use href="#i-marca"/></svg>
+  <p class="nome">Caça Preço <b>Limeira</b></p>
+  <p class="msg" id="splashMsg">Carregando o mapa da cidade…</p>
+</div>
 
-<div class="hud">
-  <div class="perfil" id="perfil">
-    <div class="avatar" id="nivel">1</div>
-    <div><b>Caçador(a) de preço</b><div class="barra"><i id="xpbar"></i></div><small id="xptxt">0 XP</small></div>
+<div class="faixa" role="note"><b>Protótipo</b> · preço real só no combustível (ANP)</div>
+<div id="mapa" role="region" aria-label="Mapa de Limeira com comércios e preços"></div>
+
+<header class="hud">
+  <button class="jogador-chip" id="btnPerfil" aria-label="Seu perfil e prêmios">
+    <span class="nivel" id="nivelAnel"><span id="nivel">1</span></span>
+    <span><b>Caçador(a) de preço</b><small id="xptxt">0 XP · nível 1</small></span>
+  </button>
+  <span class="esp"></span>
+  <button class="icone-btn" id="btnModo" aria-label="Trocar a vista do mapa"><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg></button>
+  <button class="icone-btn" id="btnFontes" aria-label="De onde vêm os dados"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg></button>
+</header>
+<button class="gps-chip desligado" id="gps" aria-live="polite"><svg class="i" aria-hidden="true"><use href="#i-map-pin"/></svg><span id="gpsTxt">Passeio simulado · <u>ativar GPS</u></span></button>
+
+<section class="caca" id="busca" hidden aria-label="Caçar preço">
+  <div class="chips" id="chips" role="group" aria-label="Escolha o produto"></div>
+  <button class="alvo" id="alvo" aria-label="Ver as ofertas mais baratas"></button>
+</section>
+
+<div class="navbar" id="navbar" role="status" aria-live="polite">
+  <div class="nav-ico" id="navIco"><svg class="i" aria-hidden="true"><use href="#i-arrow-up"/></svg></div>
+  <div class="nav-corpo"><div id="navTxt"></div><small id="navSub"></small></div>
+  <button class="fecha-nav" id="navFecha" aria-label="Encerrar rota"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+</div>
+
+<p class="dica" id="dica">Toque no mapa para andar</p>
+
+<nav class="dock" aria-label="Ações principais">
+  <button class="dock-btn" id="btnCentro"><svg class="i" aria-hidden="true"><use href="#i-locate-fixed"/></svg>Centralizar</button>
+  <button class="dock-btn principal" id="btnCacar" aria-expanded="false" aria-controls="busca"><span class="bola"><svg class="i" aria-hidden="true"><use href="#i-target"/></svg></span>Caçar preço</button>
+  <button class="dock-btn" id="btnCupom"><svg class="i" aria-hidden="true"><use href="#i-receipt"/></svg>Cupom</button>
+</nav>
+
+<div class="folha" id="folha" role="dialog" aria-labelledby="folhaTitulo" inert>
+  <div class="alca" aria-hidden="true"></div>
+  <button class="fecha" id="fechaFolha" aria-label="Fechar"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+  <div id="folhaConteudo"></div>
+</div>
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitulo"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="bv on" id="boasvindas" role="dialog" aria-modal="true" aria-labelledby="bvTitulo">
+  <div class="bv-caixa">
+    <div class="bv-logo"><svg class="marca" viewBox="0 0 328 482" aria-hidden="true"><use href="#i-marca"/></svg><p>Caça Preço <b>Limeira</b></p></div>
+    <h1 id="bvTitulo" tabindex="-1">O menor preço de Limeira, no mapa.</h1>
+    <ul>
+      <li><span class="bola"><svg class="i" aria-hidden="true"><use href="#i-target"/></svg></span><span><b>Caçar preço</b>Escolha o produto e veja quem vende mais barato perto de você, com rota até lá.</span></li>
+      <li><span class="bola"><svg class="i" aria-hidden="true"><use href="#i-receipt"/></svg></span><span><b>Cupom vira preço</b>Escaneie a nota da compra: os preços entram no mapa e você ganha pontos.</span></li>
+      <li><span class="bola"><svg class="i" aria-hidden="true"><use href="#i-store"/></svg></span><span><b>Lojista no mapa</b>As lojas publicam ofertas e aparecem para quem está perto.</span></li>
+    </ul>
+    <p class="aviso"><b>Protótipo.</b> Lojas e postos são reais, e o combustível tem o preço real da ANP. Os preços de mercado, farmácia e pet são simulados para a demonstração.</p>
+    <div class="acoes">
+      <button class="btn laranja" id="bvGps"><svg class="i" aria-hidden="true"><use href="#i-locate-fixed"/></svg>Começar com o meu GPS</button>
+      <button class="btn fantasma" id="bvSimula">Explorar sem GPS</button>
+    </div>
   </div>
-  <div class="esp"></div>
-  <span class="gps" id="gps">📍 buscando GPS…</span>
-  <button class="redondo" id="btnModo" title="Mapa 3D (navegação)" aria-label="Alternar satélite e mapa 3D">🏙️</button>
-  <button class="redondo" id="btnFontes" title="Fontes de dados" aria-label="Fontes de dados">ⓘ</button>
 </div>
 
-<div class="navbar" id="navbar"><div class="navIco" id="navIco">↑</div><div class="navCorpo"><div id="navTxt"></div><small id="navSub"></small></div><button id="navFecha" aria-label="Encerrar rota">✕</button></div>
-<div class="busca" id="busca">
-  <div class="chips" id="chips"></div>
-  <div class="alvo" id="alvo"></div>
-</div>
-
-<div class="dica" id="dica">Toque no mapa para andar · setas/WASD no teclado</div>
-
-<div class="rodape">
-  <button class="acao" id="btnCentro"><span>⌖</span>Centralizar</button>
-  <button class="acao grande" id="btnCacar"><span>🎯</span>Caçar preço</button>
-  <button class="acao" id="btnCupom"><span>🧾</span>Cupom</button>
-</div>
-
-<div class="folha" id="folha"><button class="fecha" id="fechaFolha" aria-label="Fechar">✕</button><div id="folhaConteudo"></div></div>
-<div class="modal" id="modal"></div>
-<div class="toast" id="toast"></div>
-
-<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
-<script src="app.js"></script>
+<script src="vendor/maplibre-gl/maplibre-gl.js" defer></script>
+<script src="app.js" defer></script>
 </body>
 </html>

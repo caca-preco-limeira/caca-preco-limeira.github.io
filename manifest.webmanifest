@@ -1,15 +1,25 @@
 {
+  "id": "./",
   "name": "Caça Preço Limeira (protótipo)",
   "short_name": "Caça Preço",
+  "description": "O menor preço de Limeira, no mapa. Protótipo: lojas e postos reais, combustível com preço real da ANP, demais preços simulados.",
   "lang": "pt-BR",
-  "start_url": "./",
+  "dir": "ltr",
+  "start_url": "./?origem=app",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#143c2d",
-  "theme_color": "#143c2d",
+  "background_color": "#143C2D",
+  "theme_color": "#143C2D",
+  "categories": ["shopping", "lifestyle", "navigation"],
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Caçar o menor preço", "short_name": "Caçar preço", "url": "./?acao=cacar", "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Gasolina mais barata", "short_name": "Gasolina", "url": "./?acao=cacar&produto=GASOLINA", "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Escanear cupom", "short_name": "Cupom", "url": "./?acao=cupom", "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }

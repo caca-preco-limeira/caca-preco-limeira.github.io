@@ -1,7 +1,9 @@
-// Service worker do protótipo: app shell em cache, tiles e CDN com cache em tempo de execução.
-const SHELL = 'caca-preco-v2';
-const RUNTIME = 'caca-preco-rt-v1';
-const ARQUIVOS = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
+// Service worker do protótipo: casca do app em cache, tiles e CDN em cache de execução.
+const SHELL = 'caca-preco-v4';
+const RUNTIME = 'caca-preco-rt-v2';
+const ARQUIVOS = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'favicon.svg', 'icon-32.png', 'icon-192.png',
+  'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'fonts/rubik-latin.woff2', 'fonts/nunito-sans-latin.woff2',
+  'vendor/maplibre-gl/maplibre-gl.js', 'vendor/maplibre-gl/maplibre-gl.css',
   'data/lojas.json', 'data/postos.json', 'data/limite.geojson'];
 
 self.addEventListener('install', e => {
@@ -16,13 +18,14 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
-  const local = new URL(e.request.url).origin === location.origin;
-  if (local) {
-    // rede primeiro (versão nova do protótipo), cache se estiver offline
+  const url = new URL(e.request.url);
+  if (url.hostname === 'router.project-osrm.org') return;  // rota sempre da rede: cache de rota velha engana
+  if (url.origin === location.origin) {
+    // rede primeiro (versão nova do protótipo), cache se estiver offline; ?acao= e ?origem= caem na casca
     e.respondWith(fetch(e.request).then(r => {
-      if (r.ok) { const copia = r.clone(); caches.open(SHELL).then(c => c.put(e.request, copia)); }
+      if (r.ok && !url.search) { const copia = r.clone(); caches.open(SHELL).then(c => c.put(e.request, copia)); }
       return r;
-    }).catch(() => caches.match(e.request)));
+    }).catch(() => caches.match(e.request, { ignoreSearch: true })));
     return;
   }
   // ponytail: cache de tiles sem limite de tamanho; pôr expiração/LRU se virar produto
