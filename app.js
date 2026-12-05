@@ -194,7 +194,12 @@ const pronto = Promise.all([dados, new Promise(r => mapa.once('load', r))]);
 // Primeira visita: as boas-vindas abrem na hora, por cima da abertura, e a pessoa lê enquanto o mapa carrega.
 const primeiraVez = !document.documentElement.classList.contains('voltou');  // marcado no <head>, antes da pintura
 let jaPronto = false, escolhaBv = null;
-if (primeiraVez) requestAnimationFrame(() => $('bvTitulo').focus({ preventScroll: true }));
+// diálogo aberto (boas-vindas, cupom): o resto da tela sai do teclado e do leitor de tela
+function travaFundo(sim) {
+  for (const s of ['.faixa', '.hud', '#gps', '#busca', '#navbar', '.dock', '#mapa', '#folha']) document.querySelector(s).inert = sim;
+  if (!sim) $('folha').inert = !$('folha').classList.contains('on');
+}
+if (primeiraVez) { travaFundo(true); requestAnimationFrame(() => $('bvTitulo').focus({ preventScroll: true })); }
 else $('boasvindas').classList.remove('on');
 function tiraSplash() {
   if (jaPronto) return;
@@ -248,16 +253,16 @@ async function carregaVetorial() {
   const st = await r.json();
   mapa.setGlyphs(st.glyphs);
   mapa.setSprite(st.sprite);
-  mapa.addSource('openmaptiles', st.sources.openmaptiles);  // o relevo mundial (ne2_shaded) não serve na escala da cidade
+  if (!mapa.getSource('openmaptiles')) mapa.addSource('openmaptiles', st.sources.openmaptiles);  // o relevo mundial (ne2_shaded) não serve na escala da cidade
   for (const l of st.layers) {
     if (/poi|housenumber/.test(l.id) || l.source === 'ne2_shaded' || /^building/.test(l.id)) continue;  // pinos no lugar de POI; prédios vêm do Google
-    mapa.addLayer({ ...l, id: 'v-' + l.id, layout: { ...(l.layout || {}), visibility: 'none' } }, 'limite');
+    if (!mapa.getLayer('v-' + l.id)) mapa.addLayer({ ...l, id: 'v-' + l.id, layout: { ...(l.layout || {}), visibility: 'none' } }, 'limite');
     VETOR.push({ id: 'v-' + l.id, type: l.type, orig: l.id });
   }
   // prédios de Limeira: Google Open Buildings (+ Microsoft e OSM) com altura do Google 2.5D, tiles estáticos do próprio site
-  mapa.addSource('predios', { type: 'vector', tiles: [location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '') + 'tiles/predios/{z}/{x}/{y}.pbf'],
+  if (!mapa.getSource('predios')) mapa.addSource('predios', { type: 'vector', tiles: [location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '') + 'tiles/predios/{z}/{x}/{y}.pbf'],
     minzoom: 13, maxzoom: 15, attribution: 'Prédios: Google Open Buildings' });
-  mapa.addLayer({ id: 'v-predios', source: 'predios', 'source-layer': 'predios', type: 'fill-extrusion', minzoom: 13,
+  if (!mapa.getLayer('v-predios')) mapa.addLayer({ id: 'v-predios', source: 'predios', 'source-layer': 'predios', type: 'fill-extrusion', minzoom: 13,
     layout: { visibility: 'none' }, paint: {
       'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.92,
       'fill-extrusion-color': ['interpolate', ['linear'], ['get', 'h'], 3, '#dfe3e8', 12, '#c9d1db', 30, '#aebbd0', 60, '#93a6c4'],
@@ -329,7 +334,7 @@ function moveJogador(p, rumoGraus) {
   if (em3d() && rumoGraus !== undefined && (!estado.caca || nav)) {
     const b = mapa.getBearing(), d = ((rumoGraus - b + 540) % 360) - 180;
     mapa.jumpTo({ center: p, bearing: b + d * (estado.andando ? 0.12 : 1) });
-  } else mapa.jumpTo({ center: p });
+  } else if (!estado.caca || nav) mapa.jumpTo({ center: p });
   atualizaProximosLento();
   if (nav) atualizaNav();
 }
@@ -355,12 +360,14 @@ async function calculaRota(de, para) {
   }
 }
 
+let pedidoRota = 0;  // só a rota pedida por último vale (o OSRM pode responder fora de ordem)
 async function navegaAte(loc) {
   fechaFolha();
   escondeCaca();  // o produto da caça continua escolhido: as etiquetas seguem no mapa durante a rota
   if (estado.andando) estado.andando.cancelado = true;
-  const destino = desloca(loc.p, 15, rumo(loc.p, estado.pos));
+  const destino = desloca(loc.p, 15, rumo(loc.p, estado.pos)), meu = ++pedidoRota;
   const r = await calculaRota(estado.pos, destino);
+  if (meu !== pedidoRota) return;
   const cum = [0];
   for (let i = 1; i < r.coords.length; i++) cum.push(cum[i - 1] + dist(r.coords[i - 1], r.coords[i]));
   nav = { ...r, cum, total: cum.at(-1), loc, i: 0 };
@@ -403,9 +410,12 @@ function atualizaNav() {
   const giro = prox && (prox.tipo === 'roundabout' || prox.tipo === 'rotary');
   const nomeIco = chegada ? 'flag' : giro ? 'rotate-cw' : MANOBRA[prox.mod] || 'arrow-up';
   const acao = chegada ? 'Chegada' : giro ? 'Na rotatória' : VERBO[prox.mod] || 'Siga';
-  $('navIco').innerHTML = ico(nomeIco);
-  $('navTxt').innerHTML = `<div class="dist">${chegada ? metros(falta) : metros(prox.ini - feito)}</div>`
+  const html = `<div class="dist">${chegada ? metros(falta) : metros(prox.ini - feito)}</div>`
     + `<div class="rua">${esc(acao)}${chegada ? '' : `: ${esc(prox.nome)}`}</div>`;
+  if (nav.html === html) return;  // atualizaNav roda a cada passo; o DOM só muda quando o texto muda
+  nav.html = html;
+  $('navIco').innerHTML = ico(nomeIco);
+  $('navTxt').innerHTML = html;
   $('navSub').textContent = `${nav.loc.n} · faltam ${metros(falta)}${nav.real ? '' : ' (sem rota pelas ruas)'}`;
 }
 
@@ -433,9 +443,11 @@ function andaAte(alvo, aoChegar) {
 
 mapa.on('click', e => {
   if ($('folha').classList.contains('on')) { fechaFolha(); return; }  // toque no mapa primeiro fecha a folha
+  $('dica').hidden = true;
+  if (estado.gpsReal) return;  // com GPS real, o toque no mapa não move nem derruba a rota
+  pedidoRota++;
   if (nav) encerraNav();
   if (estado.andando) estado.andando.cancelado = true;
-  $('dica').hidden = true;
   andaAte([e.lngLat.lng, e.lngLat.lat]);
 });
 
@@ -446,8 +458,9 @@ document.addEventListener('keydown', e => {
     else if (!$('busca').hidden) fechaCaca();
     return;
   }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const dir = { ArrowUp: 0, w: 0, ArrowRight: 90, d: 90, ArrowDown: 180, s: 180, ArrowLeft: 270, a: 270 }[e.key];
-  const ocupado = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || $('modal').classList.contains('on') || $('boasvindas').classList.contains('on');
+  const ocupado = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') || $('modal').classList.contains('on') || $('boasvindas').classList.contains('on') || $('folha').classList.contains('on');
   if (dir === undefined || estado.gpsReal || ocupado) return;
   e.preventDefault();
   $('dica').hidden = true;
@@ -546,17 +559,27 @@ function escolheProduto(id) {
   for (const c of $('chips').children) c.setAttribute('aria-pressed', String(c.dataset.id === id));
   $('alvo').classList.toggle('on', !!id);
   // na caça, os pontos de fundo recuam para as etiquetas de preço aparecerem
-  mapa.setPaintProperty('locais', 'circle-opacity', id ? 0.3 : 0.95);
-  mapa.setPaintProperty('locais', 'circle-stroke-opacity', id ? 0.3 : 1);
-  if (id) mapa.easeTo({ zoom: 14.2, pitch: 45, duration: 800 }); else mapa.easeTo({ zoom: 17, pitch: 62, duration: 800 });
+  if (mapa.getLayer('locais')) {
+    mapa.setPaintProperty('locais', 'circle-opacity', id ? 0.3 : 0.95);
+    mapa.setPaintProperty('locais', 'circle-stroke-opacity', id ? 0.3 : 1);
+  }
+  if (id) enquadra(ofertas(id)); else mapa.easeTo({ zoom: 17, pitch: 62, duration: 800 });
   atualizaProximos();
+}
+
+// a caça mostra você e o mais barato na mesma tela, abaixo do cartão e acima da barra de baixo
+function enquadra(c) {
+  if (!c.melhor) { mapa.easeTo({ zoom: 14.2, pitch: 45, duration: 800 }); return; }
+  const caixa = new maplibregl.LngLatBounds(estado.pos, estado.pos).extend(c.melhor.loc.p);
+  const cam = mapa.cameraForBounds(caixa, { padding: { top: 250, bottom: 160, left: 60, right: 60 }, maxZoom: 16, bearing: mapa.getBearing() });
+  if (cam) mapa.easeTo({ ...cam, pitch: 40, duration: 900 });
 }
 
 function abreCaca(id) {
   $('busca').hidden = false;
   $('btnCacar').setAttribute('aria-expanded', 'true');
   document.body.classList.add('cacando');
-  if (id && PROD[id]) escolheProduto(id);
+  if (id && Object.hasOwn(PROD, id)) escolheProduto(id);
   $('chips').querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
 function escondeCaca() {
@@ -574,12 +597,13 @@ function mostraAlvo(c) {
   if (!m) {
     $('alvo').classList.add('vazio');
     $('alvo').innerHTML = `<span>Nenhuma oferta de <b>${esc(p.nome)}</b> a até ${metros(CACA)} de você.</span>`;
+    $('alvo').onclick = null;
     return;
   }
   $('alvo').classList.remove('vazio');
   const seta = (rumo(estado.pos, m.loc.p) - mapa.getBearing() + 360) % 360;
   const eco = MEDIA[c.id] ? MEDIA[c.id] - m.v : 0;
-  $('alvo').innerHTML = `<span class="seta">${ico('navigation-2').replace('class="i"', `class="i" style="transform:rotate(${seta.toFixed(0)}deg)"`)}</span>
+  $('alvo').innerHTML = `<span class="seta">${ico('seta').replace('class="i"', `class="i" style="transform:rotate(${seta.toFixed(0)}deg)"`)}</span>
     <span><small>Mais barato perto de você · ${metros(m.d)}</small><span class="preco">${brl(m.v)}${p.real ? '<small> /L</small>' : ''}</span>
     <span class="loja">${esc(m.loc.n)}</span>
     <small class="meta">${c.lista.length} lojas a até ${metros(CACA)} · média da cidade ${brl(MEDIA[c.id])}${eco > 0.005 ? ` · economia ${brl(eco)}` : ''} · ${p.real ? 'preço real ANP' : 'preço simulado'}</small></span>
@@ -623,13 +647,13 @@ function abreLocal(l) {
   const real = l.c === 'posto' && l.bandeira !== undefined, perto = d <= RADAR, ja = estado.capturados.has(l.id);
   const linhas = ps.map(x => {
     const m = MEDIA[x.id], barato = m && x.v < m * 0.97;
-    const quando = x.real ? `ANP, coleta de ${dataBR(x.quando)}` : x.oferta ? 'oferta do lojista · agora' : x.agora ? 'confirmado agora por cupom' : quandoDias(x.dias || 0);
+    const quando = x.real ? `ANP, coleta de ${esc(dataBR(x.quando))}` : x.oferta ? 'oferta do lojista · agora' : x.agora ? 'confirmado agora por cupom' : quandoDias(x.dias || 0);
     return `<tr class="${barato ? 'barato' : ''}${estado.caca === x.id ? ' destaque' : ''}${x.oferta ? ' oferta' : ''}"><td>${esc(PROD[x.id].nome)}<small>${quando}${barato ? ' · <b>abaixo da média</b>' : ''}</small></td><td class="v">${brl(x.v)}${x.real ? '/L' : ''}</td></tr>`;
   }).join('');
   const selos = [
     real ? `<span class="selo real">${ico('badge-check')}preço real ANP</span>` : l.c === 'posto' ? '<span class="selo sim">fora da amostra da ANP</span>' : '<span class="selo sim">preços simulados</span>',
     l.f === 'rfb'
-      ? (l.cnpj ? `<span class="selo real">CNPJ ativo ${fmtCnpj(l.cnpj)}</span>` : `<span class="selo lgpd">${ico('shield-check')}MEI · dados pessoais protegidos</span>`)
+      ? (l.cnpj ? `<span class="selo real">CNPJ ativo ${esc(fmtCnpj(l.cnpj))}</span>` : `<span class="selo lgpd">${ico('shield-check')}MEI · dados pessoais protegidos</span>`)
       : real ? '<span class="selo real">endereço ANP + IBGE</span>' : '<span class="selo">local do Overture Maps</span>',
     ['cnefe_rua', 'cnefe_cep'].includes(l.geo) ? '<span class="selo">posição aproximada</span>' : '',
     temOferta(l) ? `<span class="selo sim">${ico('megaphone')}oferta publicada (demonstração)</span>` : '',
@@ -669,9 +693,11 @@ function abreLojista(l) {
       if (!valido) erro = true; else novos.set(inp.dataset.id, Math.round(v * 100) / 100);
     }
     if (erro) { toast('Confira os preços', 'use valores como 12,90'); return; }
-    estado.ajustes[l.id] = precos(l).map(x => novos.has(x.id) && novos.get(x.id) !== x.v ? { ...x, v: novos.get(x.id), oferta: true, agora: true } : x);
-    const n = estado.ajustes[l.id].filter(x => x.oferta).length;
-    if (!n) { toast('Nenhum preço mudou', 'altere pelo menos um valor'); return; }
+    const atual = precos(l), baixou = atual.filter(x => novos.has(x.id) && novos.get(x.id) < x.v);
+    if (!baixou.length) { toast('Oferta é preço menor', 'baixe pelo menos um preço de hoje'); return; }
+    const ids = new Set(baixou.map(x => x.id));
+    estado.ajustes[l.id] = atual.map(x => ids.has(x.id) ? { ...x, v: novos.get(x.id), oferta: true, agora: true } : x);
+    const n = baixou.length;
     fechaFolha();
     atualizaProximos();
     toast('Ofertas publicadas', `${n} ${n > 1 ? 'preços' : 'preço'} no mapa agora`);
@@ -731,12 +757,14 @@ function abreModal(html) {
   focoAntesModal = document.activeElement;
   $('modal').innerHTML = html;
   $('modal').classList.add('on');
+  travaFundo(true);
   requestAnimationFrame(() => $('modalTitulo')?.focus({ preventScroll: true }));
 }
 let focoAntesModal = null;
 function fechaModal() {
   clearTimeout(abreCupom.t);
   $('modal').classList.remove('on');
+  travaFundo(false);
   if (focoAntesModal?.isConnected) focoAntesModal.focus({ preventScroll: true });
 }
 
@@ -791,7 +819,7 @@ function abreFontes() {
     <li>${real}<span><b>Prédios 3D</b>: 133 mil construções do Google Open Buildings (com Microsoft e OpenStreetMap, via Overture Maps) e altura do Google Open Buildings 2.5D (2023).</span></li>
     <li>${real}<span><b>Rotas</b>: OSRM sobre o OpenStreetMap (servidor público de demonstração).</span></li>
     <li>${sim}<span><b>Preços de mercado, farmácia e pet</b>: gerados para a demonstração. No produto, vêm dos cupons escaneados pelos usuários (QR code da NFC-e) e das notas cedidas pelos lojistas parceiros. Cupom, ofertas do lojista e prêmios também são de demonstração.</span></li>
-    <li><span class="selo">GPS</span><span><b>Sua posição</b> fica só no seu aparelho. Fora de Limeira, o app faz um passeio simulado a partir do Centro.</span></li>
+    <li><span class="selo">GPS</span><span><b>Sua posição</b> fica no seu aparelho. Só quando você pede uma rota, o ponto de partida vai ao serviço público de rotas (OSRM). Fora de Limeira, o app faz um passeio simulado a partir do Centro.</span></li>
     </ul>`);
 }
 
@@ -826,6 +854,7 @@ function iniciaGps() {
     chipGps(`GPS ±${Math.round(g.coords.accuracy)} m`, false);
     moveJogador(p, Number.isFinite(g.coords.heading) ? g.coords.heading : undefined);
   }, e => {
+    if (e.code !== 1 && estado.gpsReal) return;  // sinal fraco por um instante: segue com a última posição
     navigator.geolocation.clearWatch(vigia); vigia = null;
     toast('GPS indisponível', e.code === 1 ? 'permissão negada · passeio simulado' : 'passeio simulado');
     modoSimulado();
@@ -842,6 +871,7 @@ function fechaBoasVindas(comGps) {  // antes do mapa pronto, a abertura ("Carreg
   guarda('cp-bv', true);
   escolhaBv = comGps;
   $('boasvindas').classList.remove('on');
+  travaFundo(false);
   if (jaPronto) aplicaEscolha();
 }
 function aplicaEscolha() {
@@ -859,7 +889,7 @@ $('gps').onclick = () => {
 // atalhos do app instalado: ?acao=cacar[&produto=GASOLINA] ou ?acao=cupom
 function executaAtalho() {
   const q = new URLSearchParams(location.search);
-  if (q.get('acao') === 'cacar') abreCaca(q.get('produto'));
+  if (q.get('acao') === 'cacar') abreCaca(q.get('produto') || undefined);
   else if (q.get('acao') === 'cupom') abreCupom();
 }
 

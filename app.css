@@ -15,7 +15,9 @@
   --ease:cubic-bezier(.2,.8,.2,1);
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--floresta);color:var(--tinta);font-family:var(--texto);
+/* a página nunca rola, nem por foco ou script: o body fixo recorta tudo (overflow:clip não é área de rolagem) */
+html{height:100%;overflow:hidden}
+body{position:fixed;inset:0;margin:0;overflow:hidden;overflow:clip;background:var(--floresta);color:var(--tinta);font-family:var(--texto);
   -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0}
@@ -56,7 +58,7 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .gps-chip .i{width:15px;height:15px;color:var(--lima)}
 .gps-chip.desligado .i{color:var(--laranja-brilho)}
 .gps-chip.desligado u{text-decoration:none;color:var(--laranja-brilho)}
-body.cacando .gps-chip,body.navegando .gps-chip{opacity:0;pointer-events:none}
+body.cacando .gps-chip,body.navegando .gps-chip{opacity:0;visibility:hidden;pointer-events:none}
 
 /* caça ao preço */
 .caca{position:absolute;top:calc(var(--topo) + 90px);left:0;right:0;z-index:5;padding:0 12px;transition:opacity .22s,transform .22s var(--ease),visibility 0s}
