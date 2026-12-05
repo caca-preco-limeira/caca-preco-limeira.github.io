@@ -215,17 +215,31 @@ async function carregaVetorial() {
   }
 }
 
+// três vistas: satélite plano, 3D sobre mapa (navegação) e 3D sobre satélite
+const MODOS = {
+  sat:   { nome: 'Satélite', prox: '3d', ico: '🏙️' },
+  '3d':  { nome: '3D sobre mapa', prox: '3dsat', ico: '🌎' },
+  '3dsat': { nome: '3D sobre satélite', prox: 'sat', ico: '🛰️' },
+};
 let modo = 'sat';
-function setModo(m) {
-  modo = VETOR.length ? m : 'sat';
+const em3d = () => modo !== 'sat';
+function setModo(m, avisa) {
+  modo = VETOR.length && MODOS[m] ? m : 'sat';
   localStorage.setItem('modoMapa', modo);
-  for (const id of RASTER) mapa.setLayoutProperty(id, 'visibility', modo === 'sat' ? 'visible' : 'none');
-  for (const { id } of VETOR) mapa.setLayoutProperty(id, 'visibility', modo === '3d' ? 'visible' : 'none');
-  mapa.setPaintProperty('radar', 'fill-opacity', modo === '3d' ? 0.07 : 0.22);  // no 3D o radar não pode tingir o mapa
-  $('btnModo').textContent = modo === 'sat' ? '🏙️' : '🛰️';
-  $('btnModo').title = modo === 'sat' ? 'Mapa 3D (navegação)' : 'Satélite';
-  const pad = { top: modo === '3d' ? Math.round(innerHeight * 0.35) : 0, bottom: 0, left: 0, right: 0 };
-  if (modo === '3d') mapa.easeTo({ pitch: 70, zoom: 18, bearing: estado.rumo ?? mapa.getBearing(), padding: pad, duration: 900 });
+  const satVis = modo !== '3d';
+  for (const id of RASTER) mapa.setLayoutProperty(id, 'visibility', satVis ? 'visible' : 'none');
+  for (const { id } of VETOR) mapa.setLayoutProperty(id, 'visibility', modo === '3d' || (modo === '3dsat' && id === 'v-predios') ? 'visible' : 'none');
+  // sobre a foto, prédios num tom areia e um pouco transparentes para a imagem aparecer entre eles
+  mapa.setPaintProperty('v-predios', 'fill-extrusion-opacity', modo === '3dsat' ? 0.9 : 0.92);
+  mapa.setPaintProperty('v-predios', 'fill-extrusion-color', modo === '3dsat'
+    ? ['interpolate', ['linear'], ['get', 'h'], 3, '#efe6d8', 12, '#e3d6c2', 30, '#d2c3ac', 60, '#bfae95']
+    : ['interpolate', ['linear'], ['get', 'h'], 3, '#dfe3e8', 12, '#c9d1db', 30, '#aebbd0', 60, '#93a6c4']);
+  mapa.setPaintProperty('radar', 'fill-opacity', modo === '3d' ? 0.07 : modo === '3dsat' ? 0.12 : 0.22);  // no 3D o radar não pode tingir o mapa
+  $('btnModo').textContent = MODOS[modo].ico;
+  $('btnModo').title = `Trocar para: ${MODOS[MODOS[modo].prox].nome}`;
+  if (avisa) toast(MODOS[modo].nome, 'toque de novo para trocar a vista');
+  const pad = { top: em3d() ? Math.round(innerHeight * 0.35) : 0, bottom: 0, left: 0, right: 0 };
+  if (em3d()) mapa.easeTo({ pitch: 70, zoom: 18, bearing: estado.rumo ?? mapa.getBearing(), padding: pad, duration: 900 });
   else mapa.easeTo({ pitch: 62, zoom: 17, padding: pad, duration: 900 });
 }
 
@@ -244,7 +258,7 @@ function moveJogador(p, rumoGraus) {
   if (rumoGraus !== undefined) { jogador.setRotation(rumoGraus); estado.rumo = rumoGraus; }
   mapa.getSource('radar')?.setData(circulo(p, RADAR));
   // no 3D a câmera gira com o rumo (frente para cima), como navegação de carro; suave nas curvas
-  if (modo === '3d' && rumoGraus !== undefined && (!estado.caca || nav)) {
+  if (em3d() && rumoGraus !== undefined && (!estado.caca || nav)) {
     const b = mapa.getBearing(), d = ((rumoGraus - b + 540) % 360) - 180;
     mapa.jumpTo({ center: p, bearing: b + d * (estado.andando ? 0.12 : 1) });
   } else mapa.jumpTo({ center: p });
@@ -284,7 +298,7 @@ async function navegaAte(loc) {
   $('navbar').classList.add('on'); $('busca').classList.remove('on');
   const k30 = cum.findIndex(c => c > 30), rb = rumo(r.coords[0], r.coords[k30 > 0 ? k30 : r.coords.length - 1]);  // direção dos primeiros 30 m
   jogador.setRotation(rb); estado.rumo = rb;
-  if (modo === '3d') mapa.easeTo({ zoom: 18, pitch: 70, bearing: rb, duration: 700 });
+  if (em3d()) mapa.easeTo({ zoom: 18, pitch: 70, bearing: rb, duration: 700 });
   atualizaNav();
   if (!estado.gpsReal) percorre(nav);
 }
@@ -546,8 +560,8 @@ function abreFontes() {
 $('btnCacar').onclick = () => { $('busca').classList.toggle('on'); if (!$('busca').classList.contains('on') && estado.caca) $('chips').querySelector('.ativo')?.click(); };
 $('btnCupom').onclick = abreCupom;
 $('btnFontes').onclick = abreFontes;
-$('btnCentro').onclick = () => mapa.easeTo(modo === '3d' ? { center: estado.pos, zoom: 18, pitch: 70, bearing: estado.rumo ?? 0, duration: 600 } : { center: estado.pos, zoom: 17, pitch: 62, duration: 600 });
-$('btnModo').onclick = () => setModo(modo === 'sat' ? '3d' : 'sat');
+$('btnCentro').onclick = () => mapa.easeTo(em3d() ? { center: estado.pos, zoom: 18, pitch: 70, bearing: estado.rumo ?? 0, duration: 600 } : { center: estado.pos, zoom: 17, pitch: 62, duration: 600 });
+$('btnModo').onclick = () => setModo(MODOS[modo].prox, true);
 
 // GPS: liga ao abrir. Dentro de Limeira o jogador segue o GPS; fora, fica no modo simulado no Centro.
 let avisouFora = false;
